@@ -39,6 +39,7 @@ export interface RoutingOffer {
 export interface TouchSubscription {
   databaseId?: number;
   routingOffer?: RoutingOffer;
+  sendHWID?: boolean;
   id: number;
   _type: TouchType;
   remarks?: string;

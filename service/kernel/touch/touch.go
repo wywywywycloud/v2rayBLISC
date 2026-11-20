@@ -30,6 +30,7 @@ type Server struct {
 type Subscription struct {
 	DatabaseID             int64                             `json:"databaseId"`
 	RoutingOffer           *configure.RoutingOffer           `json:"routingOffer,omitempty"`
+	SendHWID               *bool                             `json:"sendHWID,omitempty"`
 	NodeDns                string                            `json:"nodeDns,omitempty"`
 	UpdateMode             *configure.SubscriptionUpdateMode `json:"updateMode,omitempty"`
 	UpdateIntervalMinutes  *int                              `json:"updateIntervalMinutes"`
@@ -99,7 +100,7 @@ func GenerateTouch() (t Touch) {
 			}
 		}
 		t.Subscriptions[i] = Subscription{
-			DatabaseID: v.DatabaseID, RoutingOffer: v.RoutingOffer,
+			DatabaseID: v.DatabaseID, RoutingOffer: v.RoutingOffer, SendHWID: &v.SendHWID,
 			NodeDns:                v.NodeDns,
 			Remarks:                v.Remarks,
 			UpdateMode:             &updateMode,

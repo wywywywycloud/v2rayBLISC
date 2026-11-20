@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     failure_interval_minutes INTEGER NOT NULL DEFAULT 1,
     routing_offer TEXT NOT NULL DEFAULT 'null',
     allow_direct_recovery INTEGER NOT NULL DEFAULT 0,
+    send_hwid INTEGER NOT NULL DEFAULT 0,
     hwid TEXT NOT NULL DEFAULT '',
     filter TEXT DEFAULT '',
     group_id TEXT DEFAULT '',
@@ -104,6 +105,7 @@ func MigrateSchema(db *sql.DB) error {
 		{"failure_interval_minutes", "INTEGER NOT NULL DEFAULT 1"},
 		{"routing_offer", "TEXT NOT NULL DEFAULT 'null'"},
 		{"allow_direct_recovery", "INTEGER NOT NULL DEFAULT 0"},
+		{"send_hwid", "INTEGER NOT NULL DEFAULT 0"},
 		{"hwid", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, column := range columns {
