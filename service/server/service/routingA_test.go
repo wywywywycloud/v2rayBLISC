@@ -122,7 +122,7 @@ func TestSubscriptionRoutingOfferImport(t *testing.T) {
 				fmt.Fprint(w, base64.StdEncoding.EncodeToString([]byte("socks5://127.0.0.1:1080#test")))
 			}))
 			defer srv.Close()
-			nodes, meta, err := resolveSubscriptionWithContext(context.Background(), srv.URL, srv.Client())
+			nodes, meta, err := resolveSubscriptionWithContext(context.Background(), &configure.SubscriptionRaw{Address: srv.URL}, srv.Client())
 			if err != nil || len(nodes) != 1 || calls != 1 {
 				t.Fatalf("fetch: %v, nodes=%d, calls=%d", err, len(nodes), calls)
 			}

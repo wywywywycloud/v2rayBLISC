@@ -193,7 +193,7 @@ func trapBOM(fileBytes []byte) []byte {
 	return trimmedBytes
 }
 func ResolveSubscriptionWithClient(source string, client *http.Client) (infos []serverObj.ServerObj, status string, err error) {
-	nodes, meta, err := resolveSubscriptionWithContext(context.Background(), source, client)
+	nodes, meta, err := resolveSubscriptionWithContext(context.Background(), &configure.SubscriptionRaw{Address: source, HWID: newSubscriptionHWID()}, client)
 	return nodes, meta.info, err
 }
 
@@ -222,7 +222,8 @@ func routingOffer(source string, response *http.Response) *configure.RoutingOffe
 	return &configure.RoutingOffer{URL: address, IntervalHours: hours}
 }
 
-func resolveSubscriptionWithContext(ctx context.Context, source string, client *http.Client) (infos []serverObj.ServerObj, meta subscriptionMetadata, err error) {
+func resolveSubscriptionWithContext(ctx context.Context, sub *configure.SubscriptionRaw, client *http.Client) (infos []serverObj.ServerObj, meta subscriptionMetadata, err error) {
+	source := sub.Address
 	defer func() {
 		if err != nil {
 			var coded *common.CodedError
@@ -245,6 +246,9 @@ func resolveSubscriptionWithContext(ctx context.Context, source string, client *
 		return nil, meta, err
 	}
 	req.Header.Set("User-Agent", fmt.Sprintf("v2rayA/%s WebRequestHelper", conf.Version))
+	if req.URL.Scheme == "https" && sub.HWID != "" && configure.GetSettingNotNil().SendHWID {
+		attachSubscriptionHWID(&c, req, sub.HWID)
+	}
 	res, err := c.Do(req)
 	if err != nil {
 		return nil, meta, err
@@ -341,7 +345,7 @@ func UpdateSubscriptionWithOptions(index int, disconnectIfNecessary bool, option
 		return err
 	}
 	resolv.CheckResolvConf()
-	subscriptionInfos, status, err := resolveSubscriptionWithContext(context.Background(), addr, c)
+	subscriptionInfos, status, err := resolveSubscriptionWithContext(context.Background(), subscription, c)
 	if err != nil {
 		log.Warn("Subscription fetch failed: %v", err)
 		return fmt.Errorf("could not fetch subscription from %s: %w", subscriptionHost(addr), err)

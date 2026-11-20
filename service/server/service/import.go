@@ -231,7 +231,8 @@ func ImportSubscriptionWithOptions(url string, options SubscriptionFetchOptions)
 		// AppendSubscriptions failure below vanish behind a nil return
 		var infos []serverObj.ServerObj
 		var meta subscriptionMetadata
-		infos, meta, err = resolveSubscriptionWithContext(context.Background(), source, &c)
+		sub := &configure.SubscriptionRaw{Address: source, HWID: newSubscriptionHWID()}
+		infos, meta, err = resolveSubscriptionWithContext(context.Background(), sub, &c)
 		if err != nil {
 			return fmt.Errorf("could not fetch subscription from %s: %w", subscriptionHost(source), err)
 		}
@@ -254,13 +255,9 @@ func ImportSubscriptionWithOptions(url string, options SubscriptionFetchOptions)
 			seen[key] = struct{}{}
 			uniqueServers = append(uniqueServers, s)
 		}
-		err = configure.AppendSubscriptions([]*configure.SubscriptionRaw{{
-			Address:      source,
-			Status:       string(touch.NewUpdateStatus()),
-			Servers:      uniqueServers,
-			Info:         meta.info,
-			RoutingOffer: meta.offer,
-		}})
+		sub.Status, sub.Servers, sub.Info = string(touch.NewUpdateStatus()), uniqueServers, meta.info
+		sub.RoutingOffer = meta.offer
+		err = configure.AppendSubscriptions([]*configure.SubscriptionRaw{sub})
 	}
 	return
 }

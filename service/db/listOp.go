@@ -145,12 +145,12 @@ func SubscriptionsGet(index int) ([]byte, error) {
 	var subID int64
 	var address, remarks, status, info, nodeDns string
 	var autoSelectInt, regularInt, failureInt int
-	var routingOffer string
+	var routingOffer, hwid string
 	var allowDirectRecovery bool
 	var updateMode string
 	err := db.QueryRow(
-		"SELECT id, address, remarks, status, info, auto_select, node_dns, update_mode, update_interval_minutes, failure_interval_minutes, allow_direct_recovery, routing_offer FROM subscriptions WHERE sort = ?", index,
-	).Scan(&subID, &address, &remarks, &status, &info, &autoSelectInt, &nodeDns, &updateMode, &regularInt, &failureInt, &allowDirectRecovery, &routingOffer)
+		"SELECT id, address, remarks, status, info, auto_select, node_dns, update_mode, update_interval_minutes, failure_interval_minutes, allow_direct_recovery, routing_offer, hwid FROM subscriptions WHERE sort = ?", index,
+	).Scan(&subID, &address, &remarks, &status, &info, &autoSelectInt, &nodeDns, &updateMode, &regularInt, &failureInt, &allowDirectRecovery, &routingOffer, &hwid)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("ListGet: can't get element from an empty list")
 	}
@@ -177,7 +177,7 @@ func SubscriptionsGet(index int) ([]byte, error) {
 		servers = append(servers, s)
 	}
 
-	return subscriptionJSON(subID, remarks, address, status, info, servers, autoSelectInt != 0, nodeDns, updateMode, regularInt, failureInt, allowDirectRecovery, routingOffer)
+	return subscriptionJSON(subID, remarks, address, status, info, servers, autoSelectInt != 0, nodeDns, updateMode, regularInt, failureInt, allowDirectRecovery, routingOffer, hwid)
 }
 
 // ListAppend appends values to a list.
@@ -255,8 +255,8 @@ func SubscriptionsAppend(val interface{}) (err error) {
 			}
 
 			res, err := db.Exec(
-				"INSERT INTO subscriptions (address, remarks, status, info, auto_select, node_dns, update_mode, update_interval_minutes, failure_interval_minutes, allow_direct_recovery, routing_offer, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM subscriptions))",
-				address, remarks, status, info, autoSelect, nodeDns, updateMode, item.Get("updateIntervalMinutes").Int(), max(1, item.Get("failureIntervalMinutes").Int()), item.Get("allowDirectRecovery").Bool(), item.Get("routingOffer").Raw,
+				"INSERT INTO subscriptions (address, remarks, status, info, auto_select, node_dns, update_mode, update_interval_minutes, failure_interval_minutes, allow_direct_recovery, routing_offer, hwid, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), lower(hex(randomblob(16)))), (SELECT COALESCE(MAX(sort), -1) + 1 FROM subscriptions))",
+				address, remarks, status, info, autoSelect, nodeDns, updateMode, item.Get("updateIntervalMinutes").Int(), max(1, item.Get("failureIntervalMinutes").Int()), item.Get("allowDirectRecovery").Bool(), item.Get("routingOffer").Raw, item.Get("hwid").String(),
 			)
 			if err != nil {
 				return err
@@ -310,7 +310,7 @@ func ServersGetAll() (list [][]byte, err error) {
 
 func SubscriptionsGetAll() (list [][]byte, err error) {
 	db := GetDB()
-	rows, err := db.Query("SELECT id, address, remarks, status, info, auto_select, node_dns, update_mode, update_interval_minutes, failure_interval_minutes, allow_direct_recovery, routing_offer FROM subscriptions ORDER BY sort")
+	rows, err := db.Query("SELECT id, address, remarks, status, info, auto_select, node_dns, update_mode, update_interval_minutes, failure_interval_minutes, allow_direct_recovery, routing_offer, hwid FROM subscriptions ORDER BY sort")
 	if err != nil {
 		return nil, err
 	}
@@ -320,10 +320,10 @@ func SubscriptionsGetAll() (list [][]byte, err error) {
 		var id int64
 		var address, remarks, status, info, nodeDns string
 		var autoSelectInt, regularInt, failureInt int
-		var routingOffer string
+		var routingOffer, hwid string
 		var allowDirectRecovery bool
 		var updateMode string
-		if err := rows.Scan(&id, &address, &remarks, &status, &info, &autoSelectInt, &nodeDns, &updateMode, &regularInt, &failureInt, &allowDirectRecovery, &routingOffer); err != nil {
+		if err := rows.Scan(&id, &address, &remarks, &status, &info, &autoSelectInt, &nodeDns, &updateMode, &regularInt, &failureInt, &allowDirectRecovery, &routingOffer, &hwid); err != nil {
 			return nil, err
 		}
 
@@ -346,7 +346,7 @@ func SubscriptionsGetAll() (list [][]byte, err error) {
 		}
 		serverRows.Close()
 
-		result, err := subscriptionJSON(id, remarks, address, status, info, servers, autoSelectInt != 0, nodeDns, updateMode, regularInt, failureInt, allowDirectRecovery, routingOffer)
+		result, err := subscriptionJSON(id, remarks, address, status, info, servers, autoSelectInt != 0, nodeDns, updateMode, regularInt, failureInt, allowDirectRecovery, routingOffer, hwid)
 		if err != nil {
 			return nil, err
 		}
@@ -484,7 +484,7 @@ func SubscriptionsLen() (length int, err error) {
 // server rows are already JSON; the scalar columns are user- or
 // provider-supplied text and must be escaped, otherwise a remark with a
 // quote made the whole subscription unreadable.
-func subscriptionJSON(databaseID int64, remarks, address, status, info string, servers []string, autoSelect bool, nodeDns, updateMode string, regular, failure int, allowDirectRecovery bool, routingOffer string) ([]byte, error) {
+func subscriptionJSON(databaseID int64, remarks, address, status, info string, servers []string, autoSelect bool, nodeDns, updateMode string, regular, failure int, allowDirectRecovery bool, routingOffer, hwid string) ([]byte, error) {
 	raw := make([]jsoniter.RawMessage, 0, len(servers))
 	for _, s := range servers {
 		raw = append(raw, jsoniter.RawMessage(s))
@@ -506,5 +506,6 @@ func subscriptionJSON(databaseID int64, remarks, address, status, info string, s
 		UpdateIntervalMinutes  int                   `json:"updateIntervalMinutes"`
 		FailureIntervalMinutes int                   `json:"failureIntervalMinutes"`
 		AllowDirectRecovery    bool                  `json:"allowDirectRecovery"`
-	}{jsoniter.RawMessage(routingOffer), databaseID, remarks, address, status, info, raw, autoSelect, nodeDns, updateMode, regular, failure, allowDirectRecovery})
+		HWID                   string                `json:"hwid"`
+	}{jsoniter.RawMessage(routingOffer), databaseID, remarks, address, status, info, raw, autoSelect, nodeDns, updateMode, regular, failure, allowDirectRecovery, hwid})
 }
