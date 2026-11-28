@@ -3,7 +3,43 @@ package db
 import (
 	"database/sql"
 	"testing"
+
+	"github.com/v2rayA/v2rayA/conf"
 )
+
+func TestOpenWrtRouteOnlyMigration(t *testing.T) {
+	database, err := sql.Open(sqliteDriverName, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	database.SetMaxOpenConns(1)
+	if err := InitSchema(database); err != nil {
+		t.Fatal(err)
+	}
+	old := conf.Distribution
+	t.Cleanup(func() { conf.Distribution = old })
+	for _, step := range []struct {
+		distribution string
+		want         string
+	}{
+		{"upstream", "false"},
+		{"blisc-openwrt", "true"},
+		{"blisc-openwrt", "false"},
+	} {
+		if _, err := database.Exec(`INSERT OR REPLACE INTO system_config VALUES ('system:setting', '{"routeOnly":false,"custom":"saved"}')`); err != nil {
+			t.Fatal(err)
+		}
+		conf.Distribution = step.distribution
+		if err := MigrateSchema(database); err != nil {
+			t.Fatal(err)
+		}
+		var kind, custom string
+		if err := database.QueryRow(`SELECT json_type(value,'$.routeOnly'), json_extract(value,'$.custom') FROM system_config WHERE key='system:setting'`).Scan(&kind, &custom); err != nil || kind != step.want || custom != "saved" {
+			t.Fatalf("%s: routeOnly = %s, custom = %q, error = %v", step.distribution, kind, custom, err)
+		}
+	}
+}
 
 func TestInitSchemaLeavesLegacyOutboundTablesUnmanaged(t *testing.T) {
 	database, err := sql.Open(sqliteDriverName, ":memory:")

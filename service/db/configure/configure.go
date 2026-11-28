@@ -280,7 +280,7 @@ func GetSubscription(index int) *SubscriptionRaw {
 }
 
 func GetSettingNotNil() *Setting {
-	r := new(Setting)
+	r := &Setting{RouteOnly: conf.Distribution == "blisc-openwrt"}
 	b, e := db.GetRaw("system", "setting")
 	if e == nil {
 		_ = jsoniter.Unmarshal(b, r)
