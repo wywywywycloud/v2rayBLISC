@@ -7,8 +7,8 @@ License: Apache-2.0
 Source: https://github.com/wywywywycloud/v2rayBLISC
 Installed-Size: 30720
 Filename: luci-app-v2rayblisc_2026.11.28-r1_all.ipk
-Size: 7321
-SHA256sum: 322c0a16963da9efde5f325bd8933e4653fc545ceafd2dd3f19855a1d5b4bb02
+Size: 7323
+SHA256sum: 3fad6e8564e730b871c3e0003bcbe9a67c1893555bbfed734e1c51c93837db18
 Description: LuCI settings, status and log for v2rayBLISC
 Version: 2026.11.28-r1
 
@@ -23,7 +23,7 @@ License: AGPL-3.0-only AND MPL-2.0
 Source: https://github.com/wywywywycloud/v2rayBLISC
 Installed-Size: 26112000
 Filename: v2rayblisc_2026.11.28-r1_aarch64_cortex-a72.ipk
-Size: 25132206
-SHA256sum: 0bac4c7bb31a6f61e86ef95ce939c4d559fe10048fd5f0699b0766dd965ee17d
+Size: 25134014
+SHA256sum: 3912274a5a91c546cda00d4b428186ecb077e5dc520a6433a763c59c6d7d5584
 Description: v2rayA service, web interface and matching Xray-based core
 
