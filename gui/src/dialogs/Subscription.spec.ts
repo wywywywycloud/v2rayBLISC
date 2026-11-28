@@ -4,7 +4,8 @@ import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { VSelect, VSwitch } from "vuetify/components";
 import type * as Api from "@/api";
 import type { TouchSubscription } from "@/api/types";
-import { patchSubscription } from "@/api";
+import { defaultForm } from "@/views/settings/model";
+import { getSetting, patchSubscription } from "@/api";
 import { mountWithApp } from "@/test/mount";
 import Subscription from "./Subscription.vue";
 
@@ -34,6 +35,22 @@ const subscription = {
   updateIntervalMinutes: 0,
   failureIntervalMinutes: 1,
 };
+
+test("keeps the HWID label visible when sharing is inherited", async () => {
+  vi.mocked(getSetting).mockResolvedValueOnce({
+    setting: { ...defaultForm(), sendHWID: true },
+    localGFWListVersion: "",
+    localGeositeVersion: "",
+  });
+  wrapper = mountWithApp(Subscription, { props: { subscription } });
+  await flushPromises();
+  const control = wrapper.findAllComponents(VSwitch).find(
+    (s) => s.props("label") === "Send HWID to this subscription",
+  )!;
+  const input = control.get<HTMLInputElement>("input").element;
+  expect(input.disabled && input.checked).toBe(true);
+  expect(wrapper.text()).toContain("Settings → Subscriptions");
+});
 
 test("offers four modes and only shows fields required by the mode", async () => {
   wrapper = mountWithApp(Subscription, { props: { subscription } });

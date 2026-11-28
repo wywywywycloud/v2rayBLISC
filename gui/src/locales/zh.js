@@ -138,7 +138,7 @@ export default {
   },
   subscription: {
     hwidOne: "向此订阅发送 HWID",
-    hwidInherited: "已为所有订阅启用",
+    hwidInherited: "已为所有订阅启用发送。可在“设置 → 订阅”中更改。",
     hwidRecipient: "允许向 {host} 发送 HWID 吗？",
     hwidRevoke: "是否同时停止向现有订阅发送 HWID？",
     hwidRevokeHelp:

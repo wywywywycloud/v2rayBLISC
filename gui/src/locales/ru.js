@@ -142,7 +142,7 @@ export default {
   },
   subscription: {
     hwidOne: "Отправлять HWID этой подписке",
-    hwidInherited: "Включено для всех подписок",
+    hwidInherited: "Отправка включена для всех подписок. Изменить это можно в разделе «Настройки → Подписки».",
     hwidRecipient: "Разрешить отправку HWID на {host}?",
     hwidRevoke: "Также отключить отправку HWID у текущих подписок?",
     hwidRevokeHelp:

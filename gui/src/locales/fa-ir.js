@@ -141,7 +141,7 @@ export default {
   },
   subscription: {
     hwidOne: "ارسال HWID به این اشتراک",
-    hwidInherited: "برای همهٔ اشتراک‌ها فعال است",
+    hwidInherited: "ارسال برای همهٔ اشتراک‌ها فعال است. آن را در بخش «تنظیمات ← اشتراک‌ها» تغییر دهید.",
     hwidRecipient: "HWID به {host} ارسال شود؟",
     hwidRevoke: "ارسال HWID به اشتراک‌های فعلی هم متوقف شود؟",
     hwidRevokeHelp:

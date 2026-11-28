@@ -11,6 +11,10 @@ import {
   putSetting,
 } from "@/api";
 import { watchConnected } from "@/api/connect";
+import { errorText } from "@/api/errors";
+import { openDialog } from "@/composables/useDialog";
+import { useNotify } from "@/composables/useNotify";
+import HwidWarning from "@/dialogs/HwidWarning.vue";
 import type { Setting } from "@/api/types";
 import { openLoading } from "@/composables/useLoading";
 import { useAppStore } from "@/stores/app";
@@ -59,11 +63,51 @@ export function toRequest(form: SettingForm): Setting {
 
 export function useSettings() {
   const store = useAppStore();
+  const notify = useNotify();
+  const sendHWID = ref(false);
+  const initialHWID = ref(false);
+  let retainHWID: Record<number, string> = {};
+  async function setHWID(value: boolean) {
+    if (!value && initialHWID.value) {
+      try {
+        const { touch } = await getTouch();
+        const current = touch.subscriptions.filter(
+          (s) => s.databaseId && /^https:\/\//i.test(s.address),
+        );
+        retainHWID = {};
+        if (current.length) {
+          const recipients = current
+            .map(
+              (s) =>
+                `#${s.id} ${s.remarks ? s.remarks + " (" + s.host + ")" : s.host}`,
+            )
+            .join(", ");
+          const choice = await openDialog<boolean>(
+            HwidWarning,
+            { recipients },
+            { width: 480 },
+          ).result;
+          if (choice === undefined) return;
+          if (!choice)
+            retainHWID = Object.fromEntries(
+              current.map((s) => [s.databaseId, s.address]),
+            );
+        }
+      } catch (err) {
+        notify.warning(errorText(err));
+        return;
+      }
+    }
+    sendHWID.value = value;
+  }
   const form = reactive(defaultForm());
   const ready = ref(false);
   const saved = ref("");
   const dirty = computed(
-    () => ready.value && JSON.stringify(form) !== saved.value,
+    () =>
+      ready.value &&
+      (JSON.stringify(form) !== saved.value ||
+        sendHWID.value !== initialHWID.value),
   );
   const localGFWListVersion = ref("");
   const localGeositeVersion = ref("");
@@ -71,6 +115,8 @@ export function useSettings() {
 
   async function load() {
     const res = await getSetting();
+    initialHWID.value = sendHWID.value = res.setting.sendHWID === true;
+    retainHWID = {};
     for (const key of Object.keys(form) as (keyof SettingForm)[]) {
       if (key in res.setting)
         (form as Record<string, unknown>)[key] = res.setting[key];
@@ -90,7 +136,12 @@ export function useSettings() {
   }
 
   /** save applies the settings; an invalid config stops the core, which the store then shows. */
-  async function save(extra: Partial<Setting> = {}): Promise<void> {
+  async function save(): Promise<void> {
+    const sharing = sendHWID.value;
+    const extra =
+      sharing === initialHWID.value
+        ? {}
+        : { sendHWID: sharing, ...(!sharing ? { retainHWID } : {}) };
     const loading = openLoading();
     const control = new AbortController();
     try {
@@ -101,6 +152,7 @@ export function useSettings() {
         ),
         () => control.abort(),
       );
+      initialHWID.value = sharing;
       saved.value = JSON.stringify(form);
     } catch (err) {
       // the backend restores the previous setting and keeps the core as it
@@ -125,6 +177,8 @@ export function useSettings() {
     form,
     ready,
     dirty,
+    sendHWID,
+    setHWID,
     localGFWListVersion,
     localGeositeVersion,
     remoteGFWListVersion,

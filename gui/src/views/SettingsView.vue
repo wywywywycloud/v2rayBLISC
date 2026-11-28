@@ -11,6 +11,7 @@ import {
   useUnsavedGuard,
 } from "@/composables";
 import DocsLink from "@/components/DocsLink.vue";
+import HwidSwitch from "@/dialogs/HwidSwitch.vue";
 import CustomInboundDialog from "@/dialogs/settings/CustomInbound.vue";
 import DnsDialog from "@/dialogs/settings/Dns.vue";
 import DomainsExcludedDialog from "@/dialogs/settings/DomainsExcluded.vue";
@@ -45,6 +46,8 @@ useUnsavedGuard(() => settings.dirty.value);
 const {
   form,
   ready,
+  sendHWID,
+  setHWID,
   localGFWListVersion,
   localGeositeVersion,
   remoteGFWListVersion,
@@ -371,6 +374,16 @@ defineExpose({ sync: () => settings.load() });
             </v-expand-transition>
           </div>
         </v-expand-transition>
+      </v-list>
+
+      <v-list class="mb-4" bg-color="surface-container-low" rounded="xl">
+        <v-list-subheader>{{ t("common.subscriptions") }}</v-list-subheader>
+        <HwidSwitch
+          class="px-4"
+          :model-value="sendHWID"
+          :disabled="saving"
+          @update:model-value="setHWID"
+        />
       </v-list>
 
       <v-list class="mb-4" bg-color="surface-container-low" rounded="xl">

@@ -142,7 +142,7 @@ export default {
   },
   subscription: {
     hwidOne: "Send HWID to this subscription",
-    hwidInherited: "Enabled for all subscriptions",
+    hwidInherited: "Sharing is enabled for all subscriptions. You can change this in Settings → Subscriptions.",
     hwidRecipient: "Send HWID to {host}?",
     hwidRevoke: "Also stop sharing HWID with existing subscriptions?",
     hwidRevokeHelp:

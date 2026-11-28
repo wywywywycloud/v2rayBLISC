@@ -110,6 +110,24 @@ async function toggle(label: string, value: boolean) {
 }
 
 describe("settings list", () => {
+  test("shows the saved global HWID switch and omits it when saving unrelated changes", async () => {
+    vi.mocked(getSetting).mockResolvedValueOnce({
+      setting: { ...loaded, sendHWID: true },
+      localGFWListVersion: "",
+      localGeositeVersion: "",
+    });
+    await mountPage();
+    const label = wrapper.findAll("label").find(
+      (el) => el.text() === "Send HWID to all current and future subscriptions",
+    )!;
+    const input = wrapper.get<HTMLInputElement>(`[id="${label.attributes("for")}"]`);
+    expect(input.element.checked).toBe(true);
+    await choose("Log Level", "Debug");
+    await wrapper.get('button[type="submit"]').trigger("click");
+    await flushPromises();
+    expect(vi.mocked(putSetting).mock.calls[0][0]).not.toHaveProperty("sendHWID");
+  });
+
   test("edits settings through the list and preserves the save request contract", async () => {
     await mountPage();
     await choose("Log Level", "Debug");

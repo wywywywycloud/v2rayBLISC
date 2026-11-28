@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, useId } from "vue";
 import { getSetting } from "@/api";
 import { useI18n } from "vue-i18n";
 import { openDialog } from "@/composables/useDialog";
@@ -8,6 +8,7 @@ import HwidWarning from "./HwidWarning.vue";
 const props = defineProps<{ address?: string; disabled?: boolean }>();
 const model = defineModel<boolean>({ required: true });
 const { t } = useI18n();
+const hintId = useId();
 const inherited = ref(false);
 const ready = ref(props.address === undefined);
 onMounted(async () => {
@@ -48,21 +49,38 @@ async function change(event: MouseEvent) {
 </script>
 
 <template>
-  <v-switch
-    :disabled="
-      disabled || !ready || (address !== undefined && (!host || inherited))
-    "
-    :model-value="
-      address !== undefined ? !!host && (inherited || model) : model
-    "
-    :label="
-      address === undefined
-        ? t('subscription.hwidAll')
-        : inherited && host
-          ? t('subscription.hwidInherited')
+  <div :class="{ 'hwid-inherited': inherited && host }">
+    <v-switch
+      :disabled="
+        disabled || !ready || (address !== undefined && (!host || inherited))
+      "
+      :model-value="
+        address !== undefined ? !!host && (inherited || model) : model
+      "
+      :label="
+        address === undefined
+          ? t('subscription.hwidAll')
           : t('subscription.hwidOne')
-    "
-    hide-details
-    @click="change"
-  />
+      "
+      :aria-describedby="inherited && host ? hintId : undefined"
+      hide-details
+      @click="change"
+    />
+    <p
+      v-if="inherited && host"
+      :id="hintId"
+      class="md3-body-medium text-on-surface-variant mb-4"
+    >
+      {{ t("subscription.hwidInherited") }}
+    </p>
+  </div>
 </template>
+
+<style scoped>
+.hwid-inherited :deep(.v-selection-control--disabled) {
+  opacity: 1;
+}
+.hwid-inherited :deep(.v-selection-control__wrapper) {
+  opacity: var(--v-disabled-opacity);
+}
+</style>

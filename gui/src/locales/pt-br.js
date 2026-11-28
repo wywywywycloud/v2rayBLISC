@@ -142,7 +142,7 @@ export default {
   },
   subscription: {
     hwidOne: "Enviar HWID a esta assinatura",
-    hwidInherited: "Ativado para todas as assinaturas",
+    hwidInherited: "O envio está ativado para todas as assinaturas. Você pode alterar isso em Configurações → Assinaturas.",
     hwidRecipient: "Permitir o envio de HWID a {host}?",
     hwidRevoke: "Interromper também o envio às assinaturas existentes?",
     hwidRevokeHelp:

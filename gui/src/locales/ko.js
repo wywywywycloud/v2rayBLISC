@@ -140,7 +140,7 @@ export default {
   },
   subscription: {
     hwidOne: "이 구독에 HWID 보내기",
-    hwidInherited: "모든 구독에 대해 활성화됨",
+    hwidInherited: "모든 구독에서 전송이 켜져 있습니다. 설정 → 구독에서 변경할 수 있습니다.",
     hwidRecipient: "{host}에 HWID를 보낼까요?",
     hwidRevoke: "기존 구독의 HWID 공유도 중지할까요?",
     hwidRevokeHelp:
