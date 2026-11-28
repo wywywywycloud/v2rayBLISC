@@ -25,5 +25,5 @@ cp -a "$root_dir/web/." "$web_dir/"
   cd "$root_dir/service"
   CGO_ENABLED=0 go build -trimpath \
     -o "$root_dir/v2raya" \
-    -ldflags="-X github.com/v2rayA/v2rayA/conf.Version=$version -s -w"
+    -ldflags="-X github.com/v2rayA/v2rayA/conf.Version=$version -X github.com/v2rayA/v2rayA/conf.Distribution=${V2RAYA_DISTRIBUTION:-upstream} -s -w"
 )

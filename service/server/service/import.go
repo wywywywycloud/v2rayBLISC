@@ -231,7 +231,8 @@ func ImportSubscriptionWithOptions(url string, options SubscriptionFetchOptions)
 		// AppendSubscriptions failure below vanish behind a nil return
 		var infos []serverObj.ServerObj
 		var meta subscriptionMetadata
-		sendHWID := options.SendHWID && source == url && strings.HasPrefix(strings.ToLower(source), "https://")
+		shareByDefault := conf.Distribution == "blisc-openwrt" && configure.GetSettingNotNil().SendHWID
+		sendHWID := strings.HasPrefix(strings.ToLower(source), "https://") && (shareByDefault || (options.SendHWID && source == url))
 		sub := &configure.SubscriptionRaw{Address: source, HWID: newSubscriptionHWID(), SendHWID: sendHWID}
 		infos, meta, err = resolveSubscriptionWithContext(context.Background(), sub, &c)
 		if err != nil {

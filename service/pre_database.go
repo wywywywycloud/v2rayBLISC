@@ -25,7 +25,7 @@ import (
 
 func initDBValue() {
 	log.Info("init DB")
-	err := configure.SetConfigure(configure.New())
+	err := configure.InitializeDefaults()
 	if err != nil {
 		log.Fatal("initDBValue: %v", err)
 	}

@@ -20,7 +20,7 @@ case "$arch" in
   *) echo "Unsupported OpenWrt architecture: $arch" >&2; exit 1 ;;
 esac
 export GOOS=linux
-bash ./build.sh "$version.$revision"
+V2RAYA_DISTRIBUTION=blisc-openwrt bash ./build.sh "$version.$revision"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 root=$stage/root

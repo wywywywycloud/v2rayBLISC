@@ -3,8 +3,9 @@ package db
 import (
 	"database/sql"
 	"fmt"
-	jsoniter "github.com/json-iterator/go"
 
+	jsoniter "github.com/json-iterator/go"
+	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
 
@@ -113,6 +114,15 @@ func MigrateSchema(db *sql.DB) error {
 			return err
 		}
 		if count == 0 {
+			if column.name == "send_hwid" && conf.Distribution == "blisc-openwrt" {
+				var enabled bool
+				if err := db.QueryRow(`SELECT COALESCE((SELECT json_extract(value, '$.sendHWID') FROM system_config WHERE key = 'system:setting'), 1)`).Scan(&enabled); err != nil {
+					return err
+				}
+				if enabled {
+					column.definition = "INTEGER NOT NULL DEFAULT 1"
+				}
+			}
 			if _, err := db.Exec("ALTER TABLE subscriptions ADD COLUMN " + column.name + " " + column.definition); err != nil {
 				return err
 			}

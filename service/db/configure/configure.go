@@ -13,6 +13,7 @@ import (
 	jsoniter "github.com/json-iterator/go"
 	"github.com/tidwall/gjson"
 	"github.com/v2rayA/v2rayA/common"
+	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
@@ -123,6 +124,21 @@ func decode(b []byte) (result []byte) {
 }
 
 func SetConfigure(cfg *Configure) error {
+	// Imported settings cannot grant permission to identify this installation.
+	for _, sub := range cfg.Subscriptions {
+		if sub != nil {
+			sub.SendHWID = false
+			sub.HWID = ""
+		}
+	}
+	if cfg.Setting == nil {
+		cfg.Setting = NewSetting()
+	}
+	cfg.Setting.SendHWID = false
+	return storeConfigure(cfg)
+}
+
+func storeConfigure(cfg *Configure) error {
 	if err := db.BucketClear("system"); err != nil {
 		return err
 	}
@@ -140,12 +156,6 @@ func SetConfigure(cfg *Configure) error {
 	if err := AppendServers(cfg.Servers); err != nil {
 		return err
 	}
-	for _, sub := range cfg.Subscriptions {
-		if sub != nil {
-			sub.SendHWID = false
-			sub.HWID = ""
-		}
-	}
 	if err := AppendSubscriptions(cfg.Subscriptions); err != nil {
 		return err
 	}
@@ -162,10 +172,6 @@ func SetConfigure(cfg *Configure) error {
 	}
 	if err := OverwriteConnects(NewNodeRefs(cfg.ConnectedServers)); err != nil {
 		return err
-	}
-	// A configuration import cannot authorize identification of this installation.
-	if cfg.Setting != nil {
-		cfg.Setting.SendHWID = false
 	}
 	if err := SetSetting(cfg.Setting); err != nil {
 		return err
@@ -280,6 +286,9 @@ func GetSettingNotNil() *Setting {
 		_ = jsoniter.Unmarshal(b, r)
 	}
 	_ = common.FillEmpty(r, NewSetting())
+	if conf.Distribution == "blisc-openwrt" && !isJSONFieldExists(b, "sendHWID") {
+		r.SendHWID = true
+	}
 	// Restore TproxyExcludedInterfaces from DB if user explicitly cleared it
 	// FillEmpty replaces empty strings with defaults, but we need to preserve
 	// user's intent to clear this field

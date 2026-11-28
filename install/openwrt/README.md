@@ -2,7 +2,7 @@
 
 | Поддерживаемая версия | Установка | Сборка |
 | --- | --- | --- |
-| OpenWrt 24.10.x, x86/64 и ARMv8 | `opkg`, подписанные фиды для `x86_64`, `aarch64_generic`, `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_cortex-a76` | [IPK и установщик 2026.11.27-r3](https://github.com/wywywywycloud/v2rayBLISC/releases/tag/openwrt-24.10-opkg-2026.11.27-r3) |
+| OpenWrt 24.10.x, x86/64 и ARMv8 | `opkg`, подписанные фиды для `x86_64`, `aarch64_generic`, `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_cortex-a76` | [IPK и установщик 2026.11.28-r1](https://github.com/wywywywycloud/v2rayBLISC/releases/tag/openwrt-2026.11.28-r1) |
 | OpenWrt 25.12.x, x86/64 и ARMv8 | `apk`, подписанные фиды для `x86_64`, `aarch64_generic`, `aarch64_cortex-a53`, `aarch64_cortex-a72`, `aarch64_cortex-a76` | [Репозитории APK](https://github.com/wywywywycloud/v2rayBLISC/tree/opkg-feed/25.12) |
 
 Каждый пакет содержит сервис, веб-интерфейс и соответствующее ядро для указанной архитектуры. Войдите на роутер под root. Проверьте версию и архитектуру командой `ubus call system board`. Пакету и базам GeoIP/GeoSite требуется место в корневой файловой системе. Штатный пакет `v2raya` конфликтует с `v2rayblisc`.
@@ -12,10 +12,10 @@
 Выполните в SSH-сессии на роутере под root. Если процессор отображается как **ARMv8 Processor rev 4**, установщик определит вариант пакета по архитектурам, которые принимает `opkg`. Он подключит подписанный фид своей архитектуры и установит `v2rayblisc`. Пакет автоматически установит из этого же фида расширение `luci-app-v2rayblisc`. В LuCI откройте **Сервисы → v2rayBLISC**. На странице доступны статус, настройки, журнал и кнопка перехода в веб-интерфейс. Системные зависимости, в том числе модуль TPROXY, устанавливаются из репозиториев прошивки.
 
 ```sh
-wget -O /tmp/install-opkg.sh https://github.com/wywywywycloud/v2rayBLISC/releases/download/openwrt-24.10-opkg-2026.11.27-r3/install-opkg.sh && sh /tmp/install-opkg.sh
+wget -O /tmp/install-opkg.sh https://github.com/wywywywycloud/v2rayBLISC/releases/download/openwrt-2026.11.28-r1/install-opkg.sh && sh /tmp/install-opkg.sh
 ```
 
-После первой установки выполните команды из раздела «Запуск и профиль». Если фид уже подключён, для установки или обновления обоих пакетов введите `opkg update && opkg install v2rayblisc luci-app-v2rayblisc`. Версия сервиса и ядра в этом выпуске — `2026.11.27-r3.5697216320dd`. [Фиды OpenWrt 24.10](https://github.com/wywywywycloud/v2rayBLISC/tree/opkg-feed/24.10)
+После первой установки выполните команды из раздела «Запуск и профиль». Если фид уже подключён, для установки или обновления обоих пакетов введите `opkg update && opkg install v2rayblisc luci-app-v2rayblisc`. Версия сервиса и ядра в этом выпуске — `2026.11.28-r1`. [Фиды OpenWrt 24.10](https://github.com/wywywywycloud/v2rayBLISC/tree/opkg-feed/24.10)
 
 ## OpenWrt 24.10.5
 
@@ -47,15 +47,12 @@ wget -O /tmp/install-opkg.sh https://github.com/wywywywycloud/v2rayBLISC/release
 (
   set -e
   cd /tmp
+  dir=$(mktemp -d)
+  cd "$dir"
   opkg download v2rayblisc
-  . /etc/openwrt_release
-  case "$DISTRIB_ARCH" in
-    x86_64) version=2026.11.27-r3; sum=4e312f26acf09b8b044543df7a093246dcf2384327cd03a02f75fef48a4ddf09 ;;
-    aarch64_cortex-a53) version=2026.11.27-r3; sum=bc94dca71f0b1861e230f5fe6ff50707b6a1d30b524c42a1269d87564edbcbe7 ;;
-    *) exit 1 ;;
-  esac
-  pkg=v2rayblisc_${version}_${DISTRIB_ARCH}.ipk
-  echo "$sum  $pkg" | sha256sum -c -
+  set -- v2rayblisc_*.ipk
+  [ "$#" -eq 1 ] && [ -f "$1" ] || exit 1
+  pkg=$1
   opkg --force-reinstall install "./$pkg"
 )
 ```
@@ -65,7 +62,7 @@ wget -O /tmp/install-opkg.sh https://github.com/wywywywycloud/v2rayBLISC/release
 В SSH-сессии на роутере выполните команду ниже. Установщик берёт архитектуру пакетов из `DISTRIB_ARCH` в `/etc/openwrt_release`, проверяет SHA-256 публичного ключа, записывает адрес фида в `/etc/apk/repositories.d/v2rayblisc.list` и устанавливает `v2rayblisc` вместе с `luci-app-v2rayblisc`. Модуль ядра TPROXY берётся из штатного фида работающей прошивки.
 
 ```sh
-wget -O /tmp/install-apk.sh https://raw.githubusercontent.com/wywywywycloud/v2rayBLISC/openwrt-25.12-apk-2026.11.27-r3/install/openwrt/install-apk.sh && sh /tmp/install-apk.sh
+wget -O /tmp/install-apk.sh https://raw.githubusercontent.com/wywywywycloud/v2rayBLISC/openwrt-2026.11.28-r1/install/openwrt/install-apk.sh && sh /tmp/install-apk.sh
 ```
 
 После первой установки включите службу, как описано ниже. В LuCI откройте **Сервисы → v2rayBLISC**. Для последующих обновлений выполните `apk update && apk upgrade v2rayblisc`.
@@ -81,7 +78,11 @@ uci commit v2raya
 /etc/init.d/v2raya start
 ```
 
-Откройте порт 2017 на LAN-адресе роутера, создайте учётную запись и импортируйте свою подписку. Сохранённые параметры TPROXY, RoutingA «Россия», автонаполнения группы, `leastping` и HTTP-проб доступны в [проверенном профиле](https://github.com/wywywywycloud/v2rayBLISC/releases/download/openwrt-25.12.5-x86_64-r1/profile.json). При переносе подставьте DNS своего WAN вместо адреса QEMU `10.0.2.3`. [Инструкция по применению профиля](https://github.com/wywywywycloud/v2rayBLISC/releases/download/openwrt-25.12.5-x86_64-r1/OpenWrt-25.12.5.txt)
+Откройте порт 2017 на LAN-адресе роутера, создайте учётную запись и импортируйте подписку. При первой установке группа PROXY автоматически включает все узлы каталога. Стратегия «По очереди» проверяет доступность каждые 600 секунд через https://www.gstatic.com/generate_204. Для ручной проверки задержки выбран режим «Через прокси», поле URL оставлено пустым.
+
+Прозрачный прокси использует TPROXY и правила порта RoutingA. IP-форвардинг включён, общий доступ к портам выключен. Анализ входящего трафика включает HTTP и TLS. Исключённые интерфейсы — `docker*,veth*,wg*,ppp*`. Правила «Россия» входят в пакет и обновляются напрямую каждые 24 часа. [Источник правил](https://raw.githubusercontent.com/wywywywycloud/routinga-russia/refs/heads/main/routinga-ru.txt)
+
+Отправка X-HWID включена глобально и для подписок. При загрузке по HTTPS провайдер получает отдельный случайный идентификатор каждой подписки. Он сохраняется при перезапуске. Чтобы отключить отправку везде, выключите глобальный переключатель и отзовите разрешения у всех подписок. При обновлении сохраняются существующие правила и настройки сети. Установки без прежней настройки HWID получают новое значение по умолчанию.
 
 ## Сборка фида opkg
 
