@@ -129,7 +129,7 @@ func TestAutomaticSubscriptionReloadsOnlyChangedCatalog(t *testing.T) {
 		changed    bool
 	}{
 		{"identical", first + "\n" + second, false},
-		{"reordered", second + "\n" + first, true},
+		{"reordered", second + "\n" + first, false},
 		{"added", first + "\n" + second + "\nsocks5://192.0.2.3:1080#third", true},
 		{"removed", first, true},
 		{"endpoint", "socks5://192.0.2.3:1080#first\n" + second, true},

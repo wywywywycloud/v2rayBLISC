@@ -109,13 +109,14 @@ func (a *automation) applyUpdate(ctx context.Context, observed *configure.Subscr
 	if current == nil || subscriptionPolicySignature(current) != subscriptionPolicySignature(observed) {
 		return nil, fmt.Errorf("subscription changed during update")
 	}
-	if current.AutoSelect {
+	resetSelection := current.AutoSelect && (!v2ray.ProcessManager.Running() || !sameSubscriptionNodes(current.Servers, nodes))
+	if resetSelection {
 		if err := SelectServersFromSubscription(index, true); err != nil {
 			return nil, err
 		}
 	}
 	if err := storeSubscriptionUpdate(index, current, nodes, info, false); err != nil {
-		if current.AutoSelect {
+		if resetSelection {
 			_ = SelectServersFromSubscription(index, false)
 		}
 		return nil, err

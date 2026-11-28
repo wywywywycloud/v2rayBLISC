@@ -110,6 +110,26 @@ func TestSubscriptionDownloadFailuresPreserveState(t *testing.T) {
 	}
 }
 
+func TestReorderedSubscriptionKeepsNodeIDsAndRefreshesMetadata(t *testing.T) {
+	sub := resetSubscription(t)
+	a, b := sub.Servers[0].ServerObj, testServer(t, 10002)
+	sub.Servers = []configure.ServerRaw{{ServerObj: a, Latency: "42ms"}, {ServerObj: b}, {ServerObj: a}}
+	if err := configure.SetSubscription(0, sub); err != nil {
+		t.Fatal(err)
+	}
+	before := configure.GetConnectedServersByOutbound("proxy").Get()
+	if err := storeSubscriptionUpdate(0, sub, []serverObj.ServerObj{a, a, b}, subscriptionMetadata{info: "new quota"}, false); err != nil {
+		t.Fatal(err)
+	}
+	got := configure.GetSubscription(0)
+	if !reflect.DeepEqual(got.Servers, sub.Servers) || !reflect.DeepEqual(before, configure.GetConnectedServersByOutbound("proxy").Get()) || got.Info != "new quota" {
+		t.Fatal("refresh changed node IDs, measurements or selections, or lost the new metadata")
+	}
+	if sameSubscriptionNodes(got.Servers, []serverObj.ServerObj{b, b, a}) {
+		t.Fatal("different duplicate counts must update the catalog")
+	}
+}
+
 func TestSubscriptionInvalidIndex(t *testing.T) {
 	resetSubscription(t)
 	for _, index := range []int{-1, 99} {

@@ -354,14 +354,42 @@ func UpdateSubscriptionWithOptions(index int, disconnectIfNecessary bool, option
 	return storeSubscriptionUpdate(index, subscription, subscriptionInfos, status, disconnectIfNecessary)
 }
 
+func sameSubscriptionNodes(old []configure.ServerRaw, nodes []serverObj.ServerObj) bool {
+	if len(old) != len(nodes) {
+		return false
+	}
+	counts := make(map[string]int, len(nodes))
+	for _, node := range nodes {
+		if node == nil {
+			return false
+		}
+		counts[node.ExportToURL()]++
+	}
+	for _, raw := range old {
+		if raw.ServerObj == nil {
+			return false
+		}
+		link := raw.ServerObj.ExportToURL()
+		if counts[link] == 0 {
+			return false
+		}
+		counts[link]--
+	}
+	return true
+}
+
 func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []serverObj.ServerObj, meta subscriptionMetadata, disconnect bool) error {
 	next := *old
+	next.Status, next.Info = string(touch.NewUpdateStatus()), meta.info
+	next.RoutingOffer = meta.offer
+	if sameSubscriptionNodes(old.Servers, nodes) {
+		// Node IDs and the running group's fallback depend on the local order.
+		return configure.SetSubscription(index, &next)
+	}
 	next.Servers = make([]configure.ServerRaw, len(nodes))
 	for i, node := range nodes {
 		next.Servers[i].ServerObj = node
 	}
-	next.Status, next.Info = string(touch.NewUpdateStatus()), meta.info
-	next.RoutingOffer = meta.offer
 	previous := configure.GetConnectedServers()
 	affected := false
 	updated := configure.NewNodeRefs(nil)
@@ -624,11 +652,15 @@ func SelectServersFromSubscription(index int, shouldDisconnect bool) error {
 
 func autoSelectMembers(index int, sub *configure.SubscriptionRaw, existing []*configure.NodeRef) []configure.NodeRef {
 	members := make([]configure.NodeRef, 0, len(existing)+len(sub.Servers))
+	selected := make(map[int]bool)
 	for _, connected := range existing {
 		members = append(members, *connected)
+		if connected.TYPE == configure.SubscriptionServerType && connected.Sub == index {
+			selected[connected.ID] = true
+		}
 	}
 	for i, server := range sub.Servers {
-		if server.ServerObj == nil {
+		if selected[i+1] || server.ServerObj == nil {
 			continue
 		}
 		if supported, _ := isSupportedObj(server.ServerObj); !supported {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +98,10 @@ func TestAutoSelectMembersKeepsGroupAndSkipsUnsupported(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("member %d: got %+v, want %+v", i, got[i], want[i])
 		}
+	}
+	alreadySelected := []*configure.NodeRef{&want[0], &want[1], &want[2]}
+	if again := autoSelectMembers(4, sub, alreadySelected); !slices.Equal(again, want) {
+		t.Fatalf("selecting the same nodes again changed membership: %+v", again)
 	}
 }
 
