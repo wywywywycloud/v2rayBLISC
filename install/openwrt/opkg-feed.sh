@@ -75,3 +75,4 @@ usign=$builder/staging_dir/host/bin/usign
 install -d "$out"
 install -m644 ./*.ipk Packages Packages.gz Packages.sig "$out/"
 install -m644 "$key.pub" "$out/v2rayblisc-opkg.pub"
+bash "$here/archive-release.sh" "$out" "$version" opkg

@@ -73,6 +73,7 @@ export interface TouchResponse {
 /** GET /version */
 export interface VersionResponse {
   version: string;
+  openWrtUpdates?: boolean;
   foundNew: boolean;
   remoteVersion: string;
   serviceValid: boolean;

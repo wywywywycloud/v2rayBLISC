@@ -26,6 +26,7 @@ trap 'rm -rf "$stage"' EXIT
 root=$stage/root
 install -Dm755 v2raya "$root/usr/bin/v2raya"
 install -Dm755 v2raya_core "$root/usr/bin/v2raya_core"
+install -Dm755 install/openwrt/v2rayblisc-update "$root/usr/libexec/v2rayblisc-update"
 install -Dm755 install/openwrt/v2raya.init "$root/etc/init.d/v2raya"
 install -Dm644 install/openwrt/v2raya.config "$root/etc/config/v2raya"
 install -Dm644 LICENSE "$root/usr/share/licenses/v2rayblisc/LICENSE"
@@ -82,6 +83,7 @@ for target in "${targets[@]}"; do
   --script "pre-deinstall:$stage/remove" --sign-key "$APK_SIGN_KEY" --output "$dest/$name"
   if [[ $mode == --feed ]]; then
     "$apk" --keys-dir "$out" mkndx --sign-key "$APK_SIGN_KEY" --output "$dest/packages.adb" "$dest/$name" "$dest/$luci_pkg"
+    bash "$src/install/openwrt/archive-release.sh" "$dest" "$version" apk
   fi
 done
 

@@ -32,6 +32,10 @@ append_env_bool() {
 }
 
 start_service() {
+	# Package hooks may try to start the new process before the snapshot is ready.
+	if [ -e /etc/v2rayblisc-update/transaction/pending ] && [ ! -e /var/run/v2rayblisc-update/start ]; then
+		return 0
+	fi
 	config_load "$CONF"
 
 	is_enabled "config" "enabled" || return 1
