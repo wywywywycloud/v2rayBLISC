@@ -6,6 +6,7 @@ umask 077
 state=/etc/v2rayblisc-update
 run=/var/run/v2rayblisc-update
 txn=$state/transaction
+rules=/etc/nftables.d/90-v2rayblisc-upgrade.nft
 early=/etc/rc.d/S18v2rayblisc-guard
 hook=/etc/rc.d/S98v2rayblisc-recover
 mkdir -p "$state" "$run"
@@ -144,6 +145,10 @@ prepare() {
     for dep in luci-base ca-bundle ip-full kmod-nft-tproxy v2ray-geoip v2ray-geosite; do
         [ -n "$(installed "$dep")" ] || fail incompatible
     done
+    if [ "$1" = check-guarded ] || nft list table inet v2raya_guard >/dev/null 2>&1; then
+        persistent_guard && no_offload || fail deferred
+        touch "$txn/guarded"
+    fi
     status download
     packages "$old" "$url/archive/$current"
     packages "$next" "$url"
@@ -162,16 +167,78 @@ prepare() {
     trap - EXIT
 }
 
+persistent_guard() {
+    nft list chain inet v2raya_guard guard 2>/dev/null | grep -q 'counter .* drop'
+}
+
+no_offload() {
+    local tables
+    for option in flow_offloading flow_offloading_hw; do
+        case "$(uci -q get "firewall.@defaults[0].$option" || :)" in
+            1|on|true|yes) return 1 ;;
+        esac
+    done
+    tables=$(nft list flowtables) || return 1
+    ! echo "$tables" | grep -q 'flowtable '
+}
+
 guard() {
-    [ -e "$txn/transparent" ] || return 0
-    nft list table inet blisc_upgrade >/dev/null 2>&1 && return 0
-    nft -f - <<'EOF'
-table inet blisc_upgrade {
-    chain forward {
+    [ -e "$txn/guarded" ] || return 0
+    # TProxy and local DNS never reach FORWARD. Stop original client traffic
+    # after conntrack but before mangle, leaving the router's own replies intact.
+    local ports
+    ports=$(cat "$txn/ports") || return 1
+    cat > "$txn/chains" <<EOF || return 1
+    chain blisc_upgrade_ingress {
+        type filter hook prerouting priority -190; policy accept;
+        iifname "lo" accept
+        ct direction reply accept
+        meta l4proto ipv6-icmp accept
+        udp sport 68 udp dport 67 accept
+        udp sport 546 udp dport 547 accept
+        udp sport 67 udp dport 68 accept
+        udp sport 547 udp dport 546 accept
+        fib daddr type local tcp dport { $ports } accept
+        counter drop
+    }
+    chain blisc_upgrade_forward {
         type filter hook forward priority -300; policy drop;
     }
+EOF
+    # Keep a separate live table across fw4 reloads. fw4 also loads these
+    # chains before network startup even if the recovery executable is lost.
+    nft -f - <<EOF || return 1
+add table inet blisc_upgrade
+delete table inet blisc_upgrade
+table inet blisc_upgrade {
+    include "$txn/chains"
 }
 EOF
+    cp "$txn/chains" "$rules.tmp" && mv "$rules.tmp" "$rules" || return 1
+    sync
+    fw4 reload && nft list chain inet fw4 blisc_upgrade_ingress | grep -q 'counter .* drop' &&
+        nft list chain inet fw4 blisc_upgrade_forward | grep -q 'policy drop'
+}
+
+remove_fw4_guard() {
+    # fw4 reload flushes rules but can keep an empty base chain with policy
+    # drop. Delete both owned chains explicitly while the live table blocks.
+    rm -f "$rules" "$rules.tmp" || return 1
+    for chain in blisc_upgrade_ingress blisc_upgrade_forward; do
+        if nft list chain inet fw4 "$chain" >/dev/null 2>&1; then
+            nft delete chain inet fw4 "$chain" || return 1
+        fi
+    done
+    local current
+    current=$(nft list table inet fw4) || return 1
+    ! echo "$current" | grep -q 'chain blisc_upgrade_'
+}
+
+release_guard() {
+    remove_fw4_guard && nft delete table inet blisc_upgrade && return 0
+    cp "$txn/chains" "$rules.tmp" && mv "$rules.tmp" "$rules"
+    sync
+    return 1
 }
 
 stop_app() {
@@ -205,6 +272,8 @@ healthy() {
             [ "$(jsonfilter -i "$run/version" -e '@.data.version' | cut -d. -f1-3)" = "$1" ] &&
             [ -s /etc/v2raya/v2raya.db ] &&
             { [ ! -e "$txn/accounts" ] || [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ]; } &&
+            { [ ! -e "$txn/guarded" ] || persistent_guard; } && \
+            { [ ! -e "$txn/guarded" ] || [ ! -e "$txn/core" ] || nft list chain inet v2raya tp_pre | grep -q 'tproxy '; } && \
             { [ ! -e "$txn/transparent" ] || nft list table inet v2raya >/dev/null 2>&1; } &&
             { [ ! -e "$txn/core" ] || pidof v2raya_core >/dev/null; } &&
             { [ -e "$txn/core" ] || ! pidof v2raya_core >/dev/null; }; then
@@ -231,11 +300,15 @@ start_app() {
 }
 
 finish() {
+    if [ -e "$txn/guarded" ]; then
+        persistent_guard && no_offload && release_guard || return 1
+    fi
+    # Once forwarding resumes a cleanup error must never stop the service again.
+    trap - EXIT
     echo "$1" > "$state/result"
     sync
     rm -f "$txn/pending"
     sync
-    nft delete table inet blisc_upgrade 2>/dev/null || :
     rm -f "$early" "$hook" "$run/start"
     rm -rf "$txn" "$run/next"
     status "$1"
@@ -284,9 +357,24 @@ install_update() {
         touch "$txn/core"
         if probe_proxy; then touch "$txn/probe"; fi
     fi
+    if nft list table inet v2raya_guard >/dev/null 2>&1; then touch "$txn/guarded"; fi
+    if [ -e "$txn/guarded" ]; then
+        persistent_guard && no_offload || fail deferred
+    fi
     nft list table inet v2raya >/dev/null 2>&1 && touch "$txn/transparent"
     address=$(uci -q get v2raya.config.address || echo 0.0.0.0:2017)
     case "$address" in 0.0.0.0:*|:*) address=127.0.0.1:${address##*:} ;; esac
+    if [ -e "$txn/guarded" ]; then
+        [ -d /etc/nftables.d ] && [ ! -e "$rules" ] && fw4 check || fail deferred
+        # Persist validated management ports for recovery before network startup.
+        {
+            echo 22
+            echo "${address##*:}"
+            uci -q show dropbear | sed -n "s/.*\.Port='\([0-9]*\)'/\1/p"
+            uci -q show uhttpd | grep -E '\.listen_https?=' | tr " '" '\n' | sed -n 's/.*:\([0-9]*\)$/\1/p'
+        } | awk '/^[0-9]+$/ && $1>0 && $1<=65535 && !seen[$1]++ {printf "%s%d", sep,$1; sep=", "}' > "$txn/ports"
+        [ -s "$txn/ports" ] || fail deferred
+    fi
     wget -T 5 -qO "$run/version" "http://$address/api/version" || fail deferred
     [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ] && touch "$txn/accounts"
     cat > "$early" <<'EOF'
@@ -303,8 +391,15 @@ EOF
     sync
     touch "$txn/pending"
     sync
+    if ! guard; then
+        rm -f "$txn/pending" "$early" "$hook"
+        if [ -e "$txn/guarded" ]; then
+            remove_fw4_guard || :
+            nft delete table inet blisc_upgrade 2>/dev/null || :
+        fi
+        fail deferred
+    fi
     trap recover EXIT
-    guard
     status install
     stop_app
     cp -a /etc/v2raya "$txn/data"
@@ -317,15 +412,14 @@ EOF
         sleep 2
         probe_proxy
     fi
-    trap - EXIT
     finish success
 }
 
 case "$1" in
-    check)
+    check|check-guarded)
         exec 9>"$run/lock"
         flock -n 9 || exit 1
-        prepare
+        prepare "$1"
         ;;
     install) install_update ;;
     guard) guard ;;

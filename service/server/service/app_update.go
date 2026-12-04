@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/v2rayA/v2rayA/conf"
+	"github.com/v2rayA/v2rayA/db/configure"
 )
 
 const updateDir = "/etc/v2rayblisc-update/"
@@ -80,7 +81,11 @@ func CheckUpdate() (found bool, remote string, err error) {
 		if !OpenWrtUpdates() {
 			return false, "", errors.New("missing OpenWrt update helper")
 		}
-		err = exec.Command(updateTool, "check").Run()
+		action := "check"
+		if configure.GetSettingNotNil().ForwardKillSwitch {
+			action = "check-guarded"
+		}
+		err = exec.Command(updateTool, action).Run()
 		remote = updateValue("/var/run/v2rayblisc-update/remote")
 		found = updateValue("/var/run/v2rayblisc-update/available") == "1"
 	} else {
