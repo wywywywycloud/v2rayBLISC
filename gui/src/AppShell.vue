@@ -207,7 +207,12 @@ async function announceVersion() {
       action: {
         label: "GitHub",
         onClick: () =>
-          window.open("https://github.com/v2rayA/v2rayA/releases", "_blank"),
+          window.open(
+            v.openWrtUpdates
+              ? "https://github.com/wywywywycloud/v2rayBLISC/releases"
+              : "https://github.com/v2rayA/v2rayA/releases",
+            "_blank",
+          ),
       },
     });
   if (v.coreVersionValid === false)

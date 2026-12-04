@@ -82,16 +82,16 @@ func checkUpdate() {
 
 	// check for server updates
 	go func() {
-		f := func() {
-			if foundNew, remote, err := service.CheckUpdate(); err == nil {
-				conf.FoundNew = foundNew
-				conf.RemoteVersion = remote
+		for {
+			_, _, err := service.CheckUpdate()
+			delay := 7 * 24 * time.Hour
+			if service.OpenWrtUpdates() {
+				delay = 24 * time.Hour
+				if err != nil {
+					delay = 6 * time.Hour
+				}
 			}
-		}
-		f()
-		c := time.Tick(7 * 24 * time.Hour)
-		for range c {
-			f()
+			time.Sleep(delay)
 		}
 	}()
 }

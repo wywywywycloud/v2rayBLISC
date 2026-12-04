@@ -1,0 +1,83 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { appUpdate } from "@/api";
+import { errorText } from "@/api/errors";
+import { useNotify } from "@/composables";
+import SettingRow from "./SettingRow.vue";
+
+const { t, locale } = useI18n();
+const notify = useNotify();
+const state = ref<Awaited<ReturnType<typeof appUpdate>>>();
+const busy = ref(false);
+let timer: ReturnType<typeof setInterval>;
+async function refresh(method: "get" | "post" | "put", enabled?: boolean) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    state.value = await appUpdate(method, enabled);
+    if (method === "post") state.value.status = "checking";
+  } catch (err) {
+    if (method !== "get") notify.warning(errorText(err));
+  } finally {
+    busy.value = false;
+  }
+}
+onMounted(() => {
+  void refresh("get");
+  timer = setInterval(() => void refresh("get"), 4000);
+});
+onUnmounted(() => clearInterval(timer));
+</script>
+
+<template>
+  <v-list
+    v-if="state"
+    class="mb-4"
+    bg-color="surface-container-low"
+    rounded="xl"
+  >
+    <v-list-subheader>v2rayBLISC</v-list-subheader>
+    <SettingRow :title="t('appUpdate.title')">
+      <v-switch
+        :model-value="state.enabled"
+        :aria-label="t('appUpdate.title')"
+        :disabled="busy"
+        color="primary"
+        hide-details
+        @update:model-value="refresh('put', !!$event)"
+      />
+    </SettingRow>
+    <div class="px-4 md3-body-medium text-on-surface-variant">
+      <p>{{ t("appUpdate.hint") }}</p>
+      <p class="mt-2">
+        {{ t("common.local") }} · {{ state.current }} ·
+        {{ t("common.latest") }} · {{ state.remote || "—" }}
+      </p>
+      <p v-if="state.checked">
+        {{ t("appUpdate.checked") }} ·
+        {{ new Date(Number(state.checked) * 1000).toLocaleString(locale) }}
+      </p>
+      <p v-if="state.status" role="status">
+        {{ t(`appUpdate.status.${state.status}`) }}
+      </p>
+      <p v-if="state.result">
+        {{ t("appUpdate.result") }} ·
+        {{ t(`appUpdate.status.${state.result}`) }}
+      </p>
+    </div>
+    <v-btn
+      variant="tonal"
+      class="ma-4"
+      :disabled="
+        busy ||
+        ['checking', 'download', 'install', 'health', 'rollback'].includes(
+          state.status,
+        )
+      "
+      @click="refresh('post')"
+    >
+      {{ t("appUpdate.check") }}
+    </v-btn>
+  </v-list>
+</template>

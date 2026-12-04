@@ -11,7 +11,7 @@ import (
 	"github.com/v2rayA/v2rayA/conf"
 )
 
-func CheckUpdate() (foundNew bool, remoteVersion string, err error) {
+func checkUpstream() (foundNew bool, remoteVersion string, err error) {
 	arch := runtime.GOARCH
 	switch arch {
 	case "386":
