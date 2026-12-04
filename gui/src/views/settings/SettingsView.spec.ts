@@ -30,6 +30,7 @@ const loaded: Setting = {
   transparent: "proxy",
   transparentType: "tproxy",
   ipforward: true,
+  forwardKillSwitch: false,
   portSharing: false,
   tproxyExcludedInterfaces: "docker*,veth*",
   tunAutoRoute: true,
@@ -89,6 +90,7 @@ async function mountPage() {
     os: "linux",
     isRoot: true,
     tunSupported: true,
+    forwardKillSwitchSupported: true,
   } as VersionResponse;
   await flushPromises();
 }
@@ -126,6 +128,17 @@ describe("settings list", () => {
     await wrapper.get('button[type="submit"]').trigger("click");
     await flushPromises();
     expect(vi.mocked(putSetting).mock.calls[0][0]).not.toHaveProperty("sendHWID");
+  });
+
+  test("opts into the forwarding kill switch on nftables TProxy", async () => {
+    await mountPage();
+    await toggle("Forwarding kill switch", true);
+    await wrapper.get('button[type="submit"]').trigger("click");
+    await flushPromises();
+    expect(putSetting).toHaveBeenCalledWith(
+      expect.objectContaining({ forwardKillSwitch: true }),
+      expect.anything(),
+    );
   });
 
   test("edits settings through the list and preserves the save request contract", async () => {

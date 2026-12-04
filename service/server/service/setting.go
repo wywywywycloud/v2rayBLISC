@@ -9,6 +9,7 @@ import (
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
 	"github.com/v2rayA/v2rayA/kernel/ipforward"
+	"github.com/v2rayA/v2rayA/kernel/iptables"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
@@ -42,6 +43,21 @@ func UpdateSetting(setting *configure.Setting, retained map[int64]string) (err e
 	if (setting.Transparent == configure.TransparentGfwlist || setting.RulePortMode == configure.GfwlistMode) && !asset.DoesV2rayAssetExist("LoyalsoldierSite.dat") {
 		return asset.GFWListMissingError()
 	}
+	previous := configure.GetSettingNotNil()
+	if setting.ForwardKillSwitch && (setting.TransparentType != configure.TransparentTproxy || setting.Transparent == configure.TransparentClose || conf.GetEnvironmentConfig().Lite) {
+		return fmt.Errorf("disable the forwarding kill switch before leaving TProxy")
+	}
+	if setting.ForwardKillSwitch || previous.ForwardKillSwitch {
+		groups := configure.GetTproxyWhiteIpGroups()
+		if err = iptables.SetForwardKillSwitch(setting.ForwardKillSwitch, groups); err != nil {
+			return err
+		}
+		defer func() {
+			if err != nil && previous.ForwardKillSwitch != setting.ForwardKillSwitch {
+				err = errors.Join(err, iptables.SetForwardKillSwitch(previous.ForwardKillSwitch, groups))
+			}
+		}()
+	}
 	previousIpForward := ipforward.IsIpForwardOn()
 	ipForwardChanged := false
 	if setting.IpForward != previousIpForward {
@@ -51,10 +67,8 @@ func UpdateSetting(setting *configure.Setting, retained map[int64]string) (err e
 			ipForwardChanged = true
 		}
 	}
-	var previous *configure.Setting
 	sideEffectsRestored := true
 	err = ApplyCoreConfig(func() func() error {
-		previous = configure.GetSettingNotNil()
 		return func() error {
 			log.SetLogLevel(previous.LogLevel)
 			if ipForwardChanged {
@@ -97,4 +111,26 @@ func UpdateSetting(setting *configure.Setting, retained map[int64]string) (err e
 		conf.TickerUpdateGFWList.Reset(24 * time.Hour * 365 * 100)
 	}
 	return
+}
+
+func UpdateTproxyWhiteIpGroups(next configure.TproxyWhiteIpGroups) error {
+	save := func(groups configure.TproxyWhiteIpGroups) error {
+		return configure.SetTproxyWhiteIpGroups(groups.CountryCodes, groups.CustomIps)
+	}
+	if !configure.GetSettingNotNil().ForwardKillSwitch {
+		return save(next)
+	}
+
+	// Both TProxy and the persistent guard must use the same exceptions.
+	previous := configure.GetTproxyWhiteIpGroups()
+	if err := iptables.SetForwardKillSwitch(true, next); err != nil {
+		return err
+	}
+	err := ApplyCoreConfig(func() func() error {
+		return func() error { return save(previous) }
+	}, func() error { return save(next) })
+	if err != nil {
+		return errors.Join(err, iptables.SetForwardKillSwitch(true, previous))
+	}
+	return nil
 }

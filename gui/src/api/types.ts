@@ -85,6 +85,7 @@ export interface VersionResponse {
   coreVersion?: string;
   os: string;
   isRoot: boolean;
+  forwardKillSwitchSupported?: boolean;
   tunSupported: boolean;
   coreVersionValid: boolean;
   coreVersionErr: string;

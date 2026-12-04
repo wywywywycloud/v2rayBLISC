@@ -24,6 +24,7 @@ export const defaultForm = () => ({
   transparent: "close",
   transparentType: "tproxy",
   ipforward: false,
+  forwardKillSwitch: false,
   portSharing: false,
   tproxyExcludedInterfaces: "",
   tunAutoRoute: true,
