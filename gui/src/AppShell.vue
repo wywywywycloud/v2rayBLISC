@@ -61,6 +61,7 @@ import { destinations } from "@/components/destinations";
 import { isSection } from "@/docs";
 import { languages } from "@/components/languages";
 import LoginDialog from "@/dialogs/Login.vue";
+import VersionScheduleDialog from "@/dialogs/VersionSchedule.vue";
 import OnboardingDialog, {
   shouldShowOnboarding,
 } from "@/dialogs/Onboarding.vue";
@@ -248,7 +249,7 @@ function onMessage(msg: WsMessage) {
   }
 }
 
-async function startSession() {
+async function startSession(registered = false) {
   onSessionTeardown(() => traffic.reset());
   sessionSerial.value++;
   applyTitle();
@@ -260,8 +261,14 @@ async function startSession() {
     // the client hooks announce an unreachable backend
   });
   void getOutbounds()
-    .then((r) => {
+    .then(async (r) => {
       store.setOutbounds(r.outbounds, r.automaticOutbounds);
+      if (registered) {
+        const session = currentSession();
+        await openDialog(VersionScheduleDialog, { first: true }, { width: 586 })
+          .result;
+        if (session !== currentSession()) return;
+      }
       if (shouldShowOnboarding())
         openDialog(OnboardingDialog, {}, { width: 560 });
     })

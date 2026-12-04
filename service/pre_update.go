@@ -80,18 +80,5 @@ func checkUpdate() {
 		}
 	}
 
-	// check for server updates
-	go func() {
-		for {
-			_, _, err := service.CheckUpdate()
-			delay := 7 * 24 * time.Hour
-			if service.OpenWrtUpdates() {
-				delay = 24 * time.Hour
-				if err != nil {
-					delay = 6 * time.Hour
-				}
-			}
-			time.Sleep(delay)
-		}
-	}()
+	go service.RunVersionChecks()
 }
