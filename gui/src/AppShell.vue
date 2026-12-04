@@ -209,9 +209,7 @@ async function announceVersion() {
         label: "GitHub",
         onClick: () =>
           window.open(
-            v.openWrtUpdates
-              ? "https://github.com/wywywywycloud/v2rayBLISC/releases"
-              : "https://github.com/v2rayA/v2rayA/releases",
+            "https://github.com/wywywywycloud/v2rayBLISC/releases",
             "_blank",
           ),
       },

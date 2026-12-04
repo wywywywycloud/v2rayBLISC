@@ -23,11 +23,8 @@ var release struct {
 }
 
 func OpenWrtUpdates() bool {
-	if conf.Distribution != "blisc-openwrt" {
-		return false
-	}
-	_, err := os.Stat(updateTool)
-	return err == nil
+	info, err := os.Stat(updateTool)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0
 }
 
 func UpdateVersion() (bool, string) {
@@ -77,20 +74,16 @@ func CheckUpdate() (found bool, remote string, err error) {
 		return false, "", errors.New("update check in progress")
 	}
 	defer checking.Store(false)
-	if conf.Distribution == "blisc-openwrt" {
-		if !OpenWrtUpdates() {
-			return false, "", errors.New("missing OpenWrt update helper")
-		}
-		action := "check"
-		if configure.GetSettingNotNil().ForwardKillSwitch {
-			action = "check-guarded"
-		}
-		err = exec.Command(updateTool, action).Run()
-		remote = updateValue("/var/run/v2rayblisc-update/remote")
-		found = updateValue("/var/run/v2rayblisc-update/available") == "1"
-	} else {
-		found, remote, err = checkUpstream()
+	if !OpenWrtUpdates() {
+		return false, "", errors.New("missing OpenWrt update helper")
 	}
+	action := "check"
+	if configure.GetSettingNotNil().ForwardKillSwitch {
+		action = "check-guarded"
+	}
+	err = exec.Command(updateTool, action).Run()
+	remote = updateValue("/var/run/v2rayblisc-update/remote")
+	found = updateValue("/var/run/v2rayblisc-update/available") == "1"
 	if err == nil {
 		release.Lock()
 		release.found, release.remote = found, remote
