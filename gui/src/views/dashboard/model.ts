@@ -329,16 +329,19 @@ export function useDashboard() {
   async function testMembers() {
     if (!members.value.length || testing.value) return;
     testing.value = "all";
+    const update = (which: Which) => {
+      if (probes.signal.aborted) return;
+      const member = members.value.find((m) => sameWhich(m.which, which));
+      if (member && which.pingLatency)
+        measured.value.set(member.key, which.pingLatency);
+    };
     try {
       const result = await getNodeLatency(
         members.value.map((m) => m.which),
         probes.signal,
+        update,
       );
-      for (const which of result.whiches) {
-        const member = members.value.find((m) => sameWhich(m.which, which));
-        if (member && which.pingLatency)
-          measured.value.set(member.key, which.pingLatency);
-      }
+      result.whiches.forEach(update);
     } catch (err) {
       if (!probes.signal.aborted) notify.warning(errorText(err));
     } finally {
