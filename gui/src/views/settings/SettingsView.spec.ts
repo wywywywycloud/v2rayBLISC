@@ -45,6 +45,7 @@ const loaded: Setting = {
   subscriptionAutoUpdateMode: "auto_update_at_intervals",
   subscriptionAutoUpdateIntervalHour: 12,
   proxyModeWhenSubscribe: "direct",
+  autoRestartCore: false,
   tcpFastOpen: "default",
   logLevel: "info",
   nodeProbeMode: "",
@@ -112,6 +113,21 @@ async function toggle(label: string, value: boolean) {
 }
 
 describe("settings list", () => {
+  test("only opts into crash recovery when explicitly saved", async () => {
+    await mountPage();
+    const label = "Restart the core after a crash";
+    const input = wrapper.get<HTMLInputElement>(`input[aria-label="${label}"]`);
+    expect(input.element.checked).toBe(false);
+    await toggle(label, true);
+    expect(putSetting).not.toHaveBeenCalled();
+    await wrapper.get('button[type="submit"]').trigger("click");
+    await flushPromises();
+    expect(putSetting).toHaveBeenCalledWith(
+      expect.objectContaining({ autoRestartCore: true }),
+      expect.anything(),
+    );
+  });
+
   test("shows the saved global HWID switch and omits it when saving unrelated changes", async () => {
     vi.mocked(getSetting).mockResolvedValueOnce({
       setting: { ...loaded, sendHWID: true },
