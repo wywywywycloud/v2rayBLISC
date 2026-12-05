@@ -35,6 +35,7 @@ export const getParams = () =>
   call<{ params: Param[] }>({ url: "params", method: "get" });
 
 interface AppUpdateStatus {
+  guard?: "on" | "off" | "unknown";
   enabled: boolean;
   current: string;
   remote: string;

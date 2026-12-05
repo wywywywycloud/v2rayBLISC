@@ -1,5 +1,12 @@
 export default {
   appUpdate: {
+    guardTitle: "Kill Switch 状态",
+    on: "已开启",
+    off: "已关闭",
+    unknown: "无法确认保护状态",
+    guardSummary: "Kill Switch 可防止已连接设备在更新时泄露公网 IP。",
+    guardHint:
+      "代理不可用时，路由器会阻止客户端的 TCP 和 UDP 直连。通常直连 IP 组和自定义子网除外。路由器自身的请求（包括 DNS）不受此保护。请关闭流量分载。",
     title: "自动更新应用",
     hint: "安装已签名的 v2rayBLISC 版本。安装期间连接可能短暂中断。",
     checked: "上次检查",

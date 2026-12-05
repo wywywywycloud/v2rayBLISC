@@ -1,5 +1,13 @@
 export default {
   appUpdate: {
+    guardTitle: "Kill Switch 상태",
+    on: "켜짐",
+    off: "꺼짐",
+    unknown: "보호 확인 불가",
+    guardSummary:
+      "Kill Switch는 업데이트 중 연결된 기기의 공인 IP 노출을 방지합니다.",
+    guardHint:
+      "프록시를 사용할 수 없을 때 라우터는 클라이언트의 TCP 및 UDP 직접 연결을 차단합니다. 일반적으로 직접 연결 IP 그룹과 사용자 지정 서브넷은 예외입니다. DNS를 포함한 라우터 자체 요청은 보호되지 않습니다. 흐름 오프로딩을 끄세요.",
     title: "앱 자동 업데이트",
     hint: "서명된 v2rayBLISC 버전을 설치합니다. 설치 중 연결이 잠시 끊길 수 있습니다.",
     checked: "마지막 확인",

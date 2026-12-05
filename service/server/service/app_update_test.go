@@ -6,6 +6,20 @@ import (
 	"github.com/v2rayA/v2rayA/conf"
 )
 
+func TestGuardDrop(t *testing.T) {
+	for rule, want := range map[string]bool{
+		"meta l4proto { tcp, udp } counter packets 15 bytes 4096 drop": true,
+		"meta l4proto { 6, 17 } counter drop":                          true,
+		"meta l4proto tcp counter packets 1 bytes 40 drop":             false,
+		"meta l4proto { tcp, udp } counter packets 0 bytes 0 accept":   false,
+		"": false,
+	} {
+		if guardDrop.MatchString(rule) != want {
+			t.Errorf("unexpected match for %q", rule)
+		}
+	}
+}
+
 func TestOpenWrtPackageVersion(t *testing.T) {
 	for version, want := range map[string]string{
 		"2026.11.28-r1.4a97ce6b02e0": "2026.11.28-r1",
