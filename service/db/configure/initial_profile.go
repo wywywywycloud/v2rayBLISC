@@ -23,6 +23,7 @@ func InitializeDefaults() error {
 	cfg.Setting.TproxyExcludedInterfaces = defaultTproxyExcludedInterfaces(true)
 	cfg.Setting.IpForward = true
 	cfg.Setting.ForwardKillSwitch = true
+	cfg.Setting.AutoRestartCore = true
 	cfg.Setting.InboundSniffing = InboundSniffingHttpTLS
 	cfg.Setting.RouteOnly = true
 	cfg.RoutingA = &initialRussiaRules
