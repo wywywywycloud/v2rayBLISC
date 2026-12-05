@@ -39,6 +39,7 @@ export const defaultForm = () => ({
   subscriptionAutoUpdateMode: "none",
   subscriptionAutoUpdateIntervalHour: 0,
   proxyModeWhenSubscribe: "direct",
+  autoRestartCore: false,
   tcpFastOpen: "default",
   logLevel: "info",
   nodeProbeMode: "",

@@ -10,6 +10,7 @@ import (
 )
 
 type Setting struct {
+	AutoRestartCore                    bool            `json:"autoRestartCore"`
 	SendHWID                           bool            `json:"sendHWID"`
 	NodeProbeMode                      string          `json:"nodeProbeMode"`
 	NodeProbeURL                       string          `json:"nodeProbeUrl"`
