@@ -12,6 +12,8 @@ hook=/etc/rc.d/S98v2rayblisc-recover
 mkdir -p "$state" "$run"
 feed=https://raw.githubusercontent.com/wywywywycloud/v2rayBLISC/opkg-feed
 arch=$DISTRIB_ARCH
+next=$run/next
+old=$txn/old
 case "$DISTRIB_RELEASE" in
     24.10.*) pm=opkg; url=$feed/24.10/$arch ;;
     25.12.*) pm=apk; url=$feed/25.12/$arch ;;
@@ -101,6 +103,7 @@ apply_pair() {
         case "$mode" in test) set -- "$@" --simulate ;; restore) set -- "$@" --force-reinstall ;; esac
         apk "$@" "$dir"/luci-*.apk "$dir"/v2rayblisc-*.apk
     else
+        printf 'dest root /\nlists_dir ext %s\narch all 1\narch %s 100\n' "$dir" "$arch" > "$dir/opkg.conf" || return 1
         set -- -f "$dir/opkg.conf"
         case "$mode" in test) set -- "$@" --noaction ;; restore) set -- "$@" --force-downgrade --force-reinstall ;; esac
         opkg "$@" install "$dir"/luci-*.ipk "$dir"/v2rayblisc_*.ipk
@@ -116,13 +119,49 @@ can_install() {
     [ "$install_mode" = once ] || [ "$(cat "$state/enabled" 2>/dev/null || :)" = 1 ]
 }
 
+# Anonymous RSS is only an estimate. File-backed pages may already count
+# towards MemAvailable. Never authorize a download on the estimate alone.
+reclaimable() {
+    local pid
+    for pid in $(pidof v2raya v2raya_core); do
+        awk '/^RssAnon:/ {print $2}' "/proc/$pid/status" 2>/dev/null || :
+    done | awk '{s+=$1} END {print s+0}'
+}
+
+check_flash() {
+    local db installed
+    db=$(du -sk /etc/v2raya | awk '{print $1}')
+    installed=$(awk 'FNR==NR {a+=$5;next} {b+=$5} END {print int((a>b?a:b)/1024)}' "$old/meta" "$next/meta")
+    # One snapshot, room to install either version and 4 MiB for metadata.
+    [ -n "$db" ] && [ "$(free_kb "$state")" -gt "$(($1+installed+db+4096))" ] || fail space
+}
+
+download_kb() { awk '{s+=$4} END {print int(s/1024)+4096}' "$next/meta"; }
+
+check_projected() {
+    local available
+    available=$(memory)
+    [ "$(free_kb /tmp)" -gt "$1" ] || fail space
+    # Allow 12 MiB for guard setup and fluctuations in the estimated reclaim.
+    [ "$available" -gt "$(($1+24576))" ] ||
+        [ "$((available+$(reclaimable)))" -gt "$(($1+24576+12288))" ] || fail space
+}
+
+stage_next() {
+    local tmp
+    tmp=$(download_kb)
+    [ "$(free_kb /tmp)" -gt "$tmp" ] && [ "$(memory)" -gt "$((tmp+24576))" ] || fail space
+    status download
+    packages "$next" "$1"
+    apply_pair "$next" test || fail incompatible
+    [ "$(memory)" -gt 24576 ] || fail space
+}
+
 prepare() {
-    local current remote next old space tmp db
-    next=$run/next
-    old=$txn/old
+    local current remote tmp archive
     [ ! -e "$txn/pending" ] || exit 1
     rm -rf "$next" "$txn"
-    trap 'rm -rf "$run/next" "$txn"' EXIT
+    trap 'rm -rf "$next" "$txn"' EXIT
     status checking
     [ "$(free_kb /tmp)" -gt 1024 ] && [ "$(memory)" -gt 8192 ] || fail space
     date +%s > "$run/checked"
@@ -142,11 +181,10 @@ prepare() {
     can_install || { status available; exit 0; }
     index "$old" "$url/archive/$current"
     [ "$(awk 'NR==1 {print $2}' "$old/meta")" = "$current" ] || fail incompatible
-    db=$(du -sk /etc/v2raya | awk '{print $1}')
-    tmp=$(awk '{s+=$4} END {print int(s/1024)+4096}' "$next/meta")
-    space=$(awk 'FNR==NR {a+=$4;b+=$5;next} {c+=$5} END {print int((a+(b>c?b:c))/1024)+8192}' "$old/meta" "$next/meta")
-    [ "$(free_kb "$state")" -gt "$((space+2*db))" ] &&
-        [ "$(free_kb /tmp)" -gt "$tmp" ] && [ "$(memory)" -gt "$((tmp+24576))" ] || fail space
+    archive=$(awk '{s+=$4} END {print int(s/1024)}' "$old/meta")
+    check_flash "$archive"
+    tmp=$(download_kb)
+    check_projected "$tmp"
     for dep in luci-base ca-bundle ip-full kmod-nft-tproxy v2ray-geoip v2ray-geosite; do
         [ -n "$(installed "$dep")" ] || fail incompatible
     done
@@ -156,12 +194,12 @@ prepare() {
     fi
     status download
     packages "$old" "$url/archive/$current"
-    packages "$next" "$url"
-    for dir in "$old" "$next"; do
-        printf 'dest root /\nlists_dir ext %s\narch all 1\narch %s 100\n' "$dir" "$arch" > "$dir/opkg.conf"
-    done
-    apply_pair "$next" test || fail incompatible
-    [ "$(memory)" -gt 24576 ] || fail space
+    if [ "$(memory)" -gt "$((tmp+24576))" ]; then
+        stage_next "$url"
+    else
+        # Keep the verified rollback pair on flash. Defer only the tmpfs download.
+        printf '%s\n' "$url" > "$txn/deferred-url"
+    fi
     can_install || fail deferred
     echo "$current" > "$txn/current"
     echo "$remote" > "$txn/target"
@@ -249,7 +287,7 @@ release_guard() {
 stop_app() {
     /etc/init.d/v2raya stop || :
     for i in $(seq 1 10); do
-        pidof v2raya >/dev/null || return 0
+        if ! pidof v2raya >/dev/null && ! pidof v2raya_core >/dev/null; then return 0; fi
         sleep 1
     done
     return 1
@@ -321,18 +359,19 @@ finish() {
     rm -f "$txn/pending"
     sync
     rm -f "$early" "$hook" "$run/start"
-    rm -rf "$txn" "$run/next"
+    rm -rf "$txn" "$next"
     status "$1"
 }
 
 rollback() {
     logger -t v2rayblisc-update "recovering after $(cat "$run/status" 2>/dev/null || echo reboot)"
     status rollback
-    cp "$txn/target" "$state/blocked" || return 1
+    rm -rf "$next" || return 1
     stop_app || return 1
     rm -f "$run/start"
     if [ -f "$txn/ready" ]; then
-        apply_pair "$txn/old" restore || return 1
+        cp "$txn/target" "$state/blocked" || return 1
+        apply_pair "$old" restore || return 1
         stop_app || return 1
         if [ -d "$txn/data" ]; then
             if [ -e /etc/v2raya ]; then
@@ -346,17 +385,20 @@ rollback() {
 }
 
 recover() {
+    local reason
     trap - EXIT
+    reason=$(cat "$run/status" 2>/dev/null || :)
     if ! rollback; then
         status failed
         echo failed > "$state/result"
         exit 1
     fi
+    case "$reason" in space|network|signature|incompatible|deferred) status "$reason" ;; esac
 }
 
 install_update() {
     local address
-    trap '[ -e "$txn/pending" ] || rm -rf "$txn" "$run/next"' EXIT
+    trap '[ -e "$txn/pending" ] || rm -rf "$txn" "$next"' EXIT
     can_install || fail deferred
     [ "$(installed v2rayblisc)" = "$(cat "$txn/current")" ] &&
         [ "$(installed luci-app-v2rayblisc)" = "$(cat "$txn/current")" ] || fail deferred
@@ -388,6 +430,8 @@ install_update() {
     fi
     wget -T 5 -qO "$run/version" "http://$address/api/version" || fail deferred
     [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ] && touch "$txn/accounts"
+    # The archive transfer and connectivity probes can take time.
+    if [ -f "$txn/deferred-url" ]; then check_projected "$(download_kb)"; fi
     cat > "$early" <<'EOF'
 #!/bin/sh
 [ "$1" = boot ] && [ -e /etc/v2rayblisc-update/transaction/pending ] || exit 0
@@ -413,11 +457,19 @@ EOF
     trap recover EXIT
     status install
     stop_app
+    if [ -f "$txn/deferred-url" ]; then
+        stage_next "$(cat "$txn/deferred-url")"
+    fi
+    can_install || fail deferred
+    check_flash 0
+    [ "$(memory)" -gt 24576 ] || fail space
+    status install
     cp -a /etc/v2raya "$txn/data"
     sync
     touch "$txn/ready"
     sync
-    apply_pair "$run/next" install
+    apply_pair "$next" install
+    rm -rf "$next"
     start_app "$(cat "$txn/target")"
     finish success
 }
