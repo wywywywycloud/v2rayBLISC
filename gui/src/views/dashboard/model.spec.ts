@@ -336,6 +336,7 @@ describe("dashboard", () => {
     expect(getNodeLatency).toHaveBeenLastCalledWith(
       [{ _type: "server", id: 1 }],
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     expect(connection()).toContain("17ms");
   });
