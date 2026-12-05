@@ -258,6 +258,7 @@ func ImportSubscriptionWithOptions(url string, options SubscriptionFetchOptions)
 			uniqueServers = append(uniqueServers, s)
 		}
 		sub.Status, sub.Servers, sub.Info = string(touch.NewUpdateStatus()), uniqueServers, meta.info
+		sub.ProfileTitle = meta.profileTitle
 		sub.RoutingOffer = meta.offer
 		err = configure.AppendSubscriptions([]*configure.SubscriptionRaw{sub})
 	}

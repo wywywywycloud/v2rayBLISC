@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	jsoniter "github.com/json-iterator/go"
 	"github.com/v2rayA/v2rayA/common"
@@ -198,8 +200,24 @@ func ResolveSubscriptionWithClient(source string, client *http.Client) (infos []
 }
 
 type subscriptionMetadata struct {
-	info  string
-	offer *configure.RoutingOffer
+	info         string
+	profileTitle string
+	offer        *configure.RoutingOffer
+}
+
+func parseProfileTitle(value string) string {
+	value = strings.TrimSpace(value)
+	if encoded, ok := strings.CutPrefix(value, "base64:"); ok {
+		decoded, err := common.Base64StdDecode(encoded)
+		if err != nil {
+			return ""
+		}
+		value = strings.TrimSpace(decoded)
+	}
+	if !utf8.ValidString(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+		return ""
+	}
+	return value
 }
 
 func routingOffer(source string, response *http.Response) *configure.RoutingOffer {
@@ -282,6 +300,7 @@ func resolveSubscriptionWithContext(ctx context.Context, sub *configure.Subscrip
 	if sui.Known() {
 		meta.info = sui.String()
 	}
+	meta.profileTitle = parseProfileTitle(res.Header.Get("Profile-Title"))
 	meta.offer = routingOffer(source, res)
 	return infos, meta, nil
 }
@@ -381,6 +400,7 @@ func sameSubscriptionNodes(old []configure.ServerRaw, nodes []serverObj.ServerOb
 func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []serverObj.ServerObj, meta subscriptionMetadata, disconnect bool) error {
 	next := *old
 	next.Status, next.Info = string(touch.NewUpdateStatus()), meta.info
+	next.ProfileTitle = meta.profileTitle
 	next.RoutingOffer = meta.offer
 	if sameSubscriptionNodes(old.Servers, nodes) {
 		// Node IDs and the running group's fallback depend on the local order.
@@ -519,6 +539,7 @@ func ModifySubscriptionRemark(subscription touch.Subscription) error {
 	}
 	previous := *raw
 	if subscription.Address != raw.Address {
+		raw.ProfileTitle = ""
 		raw.SendHWID = false
 	} else if subscription.SendHWID != nil {
 		if *subscription.SendHWID && subscription.DatabaseID != raw.DatabaseID {
