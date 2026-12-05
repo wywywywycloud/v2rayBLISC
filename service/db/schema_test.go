@@ -7,7 +7,7 @@ import (
 	"github.com/v2rayA/v2rayA/conf"
 )
 
-func TestOpenWrtRouteOnlyMigration(t *testing.T) {
+func TestOpenWrtDefaultsMigration(t *testing.T) {
 	database, err := sql.Open(sqliteDriverName, ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -27,16 +27,16 @@ func TestOpenWrtRouteOnlyMigration(t *testing.T) {
 		{"blisc-openwrt", "true"},
 		{"blisc-openwrt", "false"},
 	} {
-		if _, err := database.Exec(`INSERT OR REPLACE INTO system_config VALUES ('system:setting', '{"routeOnly":false,"custom":"saved"}')`); err != nil {
+		if _, err := database.Exec(`INSERT OR REPLACE INTO system_config VALUES ('system:setting', '{"routeOnly":false,"autoRestartCore":false,"forwardKillSwitch":false,"custom":"saved"}')`); err != nil {
 			t.Fatal(err)
 		}
 		conf.Distribution = step.distribution
 		if err := MigrateSchema(database); err != nil {
 			t.Fatal(err)
 		}
-		var kind, custom string
-		if err := database.QueryRow(`SELECT json_type(value,'$.routeOnly'), json_extract(value,'$.custom') FROM system_config WHERE key='system:setting'`).Scan(&kind, &custom); err != nil || kind != step.want || custom != "saved" {
-			t.Fatalf("%s: routeOnly = %s, custom = %q, error = %v", step.distribution, kind, custom, err)
+		var kind, recovery, killSwitch, custom string
+		if err := database.QueryRow(`SELECT json_type(value,'$.routeOnly'), json_type(value,'$.autoRestartCore'), json_type(value,'$.forwardKillSwitch'), json_extract(value,'$.custom') FROM system_config WHERE key='system:setting'`).Scan(&kind, &recovery, &killSwitch, &custom); err != nil || kind != step.want || recovery != step.want || killSwitch != "false" || custom != "saved" {
+			t.Fatalf("%s: routeOnly = %s, recovery = %s, kill switch = %s, custom = %q, error = %v", step.distribution, kind, recovery, killSwitch, custom, err)
 		}
 	}
 }

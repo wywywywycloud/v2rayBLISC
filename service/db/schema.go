@@ -152,6 +152,12 @@ func MigrateSchema(db *sql.DB) error {
 				SELECT 1 FROM system_config WHERE key = 'migration:blisc_route_only_v1'
 			);
 			INSERT OR IGNORE INTO system_config (key, value) VALUES ('migration:blisc_route_only_v1', 'true');
+
+			UPDATE system_config SET value = json_set(value, '$.autoRestartCore', json('true'))
+			WHERE key = 'system:setting' AND NOT EXISTS (
+				SELECT 1 FROM system_config WHERE key = 'migration:blisc_auto_restart_core_v1'
+			);
+			INSERT OR IGNORE INTO system_config (key, value) VALUES ('migration:blisc_auto_restart_core_v1', 'true');
 		`); err != nil {
 			return err
 		}
