@@ -1,12 +1,15 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
@@ -38,8 +41,24 @@ func updateValue(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
+var guardDrop = regexp.MustCompile(`meta l4proto \{ (tcp, udp|udp, tcp|6, 17|17, 6) \} counter( packets [0-9]+ bytes [0-9]+)? drop\b`)
+
+func updateGuardStatus() string {
+	if !configure.GetSettingNotNil().ForwardKillSwitch {
+		return "off"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	rules, err := exec.CommandContext(ctx, "nft", "list", "chain", "inet", "v2raya_guard", "guard").Output()
+	if err != nil || !strings.Contains(string(rules), "hook forward") || !guardDrop.Match(rules) {
+		return "unknown"
+	}
+	return "on"
+}
+
 func AppUpdateStatus() map[string]any {
 	return map[string]any{
+		"guard":   updateGuardStatus(),
 		"enabled": updateValue(updateDir+"enabled") == "1",
 		"current": packageVersion(conf.Version),
 		"remote":  updateValue("/var/run/v2rayblisc-update/remote"),

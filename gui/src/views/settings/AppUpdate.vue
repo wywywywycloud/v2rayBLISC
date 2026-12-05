@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mdiInformationOutline } from "@mdi/js";
 import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { appUpdate } from "@/api";
@@ -18,6 +19,7 @@ async function refresh(method: "get" | "post" | "put", enabled?: boolean) {
     state.value = await appUpdate(method, enabled);
     if (method === "post") state.value.status = "checking";
   } catch (err) {
+    if (state.value) state.value.guard = "unknown";
     if (method !== "get") notify.warning(errorText(err));
   } finally {
     busy.value = false;
@@ -50,6 +52,34 @@ onUnmounted(() => clearInterval(timer));
     </SettingRow>
     <div class="px-4 md3-body-medium text-on-surface-variant">
       <p>{{ t("appUpdate.hint") }}</p>
+      <div class="d-flex align-center mt-2">
+        <span role="status">
+          {{ t("appUpdate.guardTitle") }} ·
+          <strong :class="{ 'text-success': state.guard === 'on' }">
+            {{ t(`appUpdate.${state.guard || "unknown"}`) }}
+          </strong>
+        </span>
+        <v-tooltip
+          :text="
+            state.guard === 'on'
+              ? t('appUpdate.guardSummary') + ' ' + t('appUpdate.guardHint')
+              : t('appUpdate.guardHint')
+          "
+          max-width="min(360px, 90vw)"
+          :open-on-hover="false"
+          open-on-click
+        >
+          <template #activator="{ props }">
+            <v-btn
+              v-bind="props"
+              :icon="mdiInformationOutline"
+              :aria-label="t('appUpdate.guardTitle')"
+              variant="text"
+              size="small"
+            />
+          </template>
+        </v-tooltip>
+      </div>
       <p class="mt-2">
         {{ t("common.local") }} · {{ state.current }} ·
         {{ t("common.latest") }} · {{ state.remote || "—" }}

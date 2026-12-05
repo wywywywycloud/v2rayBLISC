@@ -1,5 +1,13 @@
 export default {
   appUpdate: {
+    guardTitle: "Kill Switch status",
+    on: "On",
+    off: "Off",
+    unknown: "Protection unverified",
+    guardSummary:
+      "Kill Switch helps prevent connected devices from exposing their public IP during updates.",
+    guardHint:
+      "While the proxy is unavailable, the router blocks direct TCP and UDP connections from clients. Direct IP groups and custom subnets are normally exempt. The router’s own requests, including DNS, are outside this protection. Disable flow offloading.",
     title: "Automatically update the application",
     hint: "Install signed v2rayBLISC releases. Connections may briefly drop during installation.",
     checked: "Last check",

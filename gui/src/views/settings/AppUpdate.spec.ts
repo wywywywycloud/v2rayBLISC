@@ -7,6 +7,40 @@ import AppUpdate from "./AppUpdate.vue";
 
 vi.mock("@/api", () => ({ appUpdate: vi.fn() }));
 
+test.each(["on", "off", "unknown"] as const)(
+  "reports Kill Switch %s independently of auto-install",
+  async (guard) => {
+    vi.mocked(appUpdate).mockResolvedValue({
+      guard,
+      enabled: false,
+      current: "1",
+      remote: "",
+      checked: "",
+      status: "",
+      result: "",
+    });
+    const wrapper = mountWithApp(AppUpdate);
+    try {
+      await flushPromises();
+      expect(wrapper.get("strong").text()).toBe(
+        { on: "On", off: "Off", unknown: "Protection unverified" }[guard],
+      );
+      expect(wrapper.text()).not.toContain("public IP");
+      await wrapper
+        .get('button[aria-label="Kill Switch status"]')
+        .trigger("click");
+      await vi.waitFor(() => {
+        expect(document.body.textContent).toContain("direct TCP and UDP");
+        expect(document.body.textContent?.includes("public IP")).toBe(
+          guard === "on",
+        );
+      });
+    } finally {
+      wrapper.unmount();
+    }
+  },
+);
+
 test("saves the opt-in independently and requests a signed feed check", async () => {
   const state = {
     enabled: false,
@@ -31,7 +65,7 @@ test("saves the opt-in independently and requests a signed feed check", async ()
     await toggle.setValue(true);
     await flushPromises();
     expect(appUpdate).toHaveBeenCalledWith("put", true);
-    await wrapper.get("button").trigger("click");
+    await wrapper.get("button.v-btn--variant-tonal").trigger("click");
     await flushPromises();
     expect(appUpdate).toHaveBeenCalledWith("post", undefined);
   } finally {
