@@ -34,7 +34,7 @@ func AppUpdate(ctx *gin.Context) {
 			return
 		}
 	case http.MethodPost:
-		go func() { _, _, _ = service.CheckUpdate() }()
+		go service.CheckAppUpdate(ctx.Query("install") == "true")
 	}
 	common.ResponseSuccess(ctx, service.AppUpdateStatus())
 }

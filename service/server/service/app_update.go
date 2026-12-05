@@ -104,7 +104,11 @@ func setAppUpdate(dir string, enabled bool) error {
 	return os.WriteFile(dir+"enabled", []byte(value), 0600)
 }
 
-func CheckUpdate() (found bool, remote string, err error) {
+func CheckUpdate() (bool, string, error) {
+	return CheckAppUpdate(false)
+}
+
+func CheckAppUpdate(installOnce bool) (found bool, remote string, err error) {
 	if !checking.CompareAndSwap(false, true) {
 		return false, "", errors.New("update check in progress")
 	}
@@ -116,7 +120,11 @@ func CheckUpdate() (found bool, remote string, err error) {
 	if configure.GetSettingNotNil().ForwardKillSwitch {
 		action = "check-guarded"
 	}
-	err = exec.Command(updateTool, action).Run()
+	cmd := exec.Command(updateTool, action)
+	if installOnce {
+		cmd.Args = append(cmd.Args, "once")
+	}
+	err = cmd.Run()
 	remote = updateValue("/var/run/v2rayblisc-update/remote")
 	found = updateValue("/var/run/v2rayblisc-update/available") == "1"
 	if err == nil {

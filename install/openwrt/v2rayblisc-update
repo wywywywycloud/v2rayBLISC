@@ -110,6 +110,12 @@ apply_pair() {
 free_kb() { df -Pk "$1" | awk 'END {print $4}'; }
 memory() { awk '/^MemAvailable:/ {print $2}' /proc/meminfo; }
 
+# Only the detached worker for this request inherits the one-shot permission.
+install_mode=${2:-auto}
+can_install() {
+    [ "$install_mode" = once ] || [ "$(cat "$state/enabled" 2>/dev/null || :)" = 1 ]
+}
+
 prepare() {
     local current remote next old space tmp db
     next=$run/next
@@ -133,8 +139,7 @@ prepare() {
     fi
     echo 1 > "$run/available"
     if [ "$(cat "$state/blocked" 2>/dev/null || :)" = "$remote" ]; then status blocked; exit 0; fi
-    status available
-    [ "$(cat "$state/enabled" 2>/dev/null || :)" = 1 ] || exit 0
+    can_install || { status available; exit 0; }
     index "$old" "$url/archive/$current"
     [ "$(awk 'NR==1 {print $2}' "$old/meta")" = "$current" ] || fail incompatible
     db=$(du -sk /etc/v2raya | awk '{print $1}')
@@ -157,13 +162,13 @@ prepare() {
     done
     apply_pair "$next" test || fail incompatible
     [ "$(memory)" -gt 24576 ] || fail space
-    [ "$(cat "$state/enabled")" = 1 ] || fail deferred
+    can_install || fail deferred
     echo "$current" > "$txn/current"
     echo "$remote" > "$txn/target"
     cp "$0" "$txn/worker"
     chmod 700 "$txn/worker"
     # The worker inherits the lock and survives procd stopping the parent application.
-    setsid "$txn/worker" install </dev/null >/dev/null 2>&1 &
+    setsid "$txn/worker" install "$install_mode" </dev/null >/dev/null 2>&1 &
     trap - EXIT
 }
 
@@ -352,7 +357,7 @@ recover() {
 install_update() {
     local address
     trap '[ -e "$txn/pending" ] || rm -rf "$txn" "$run/next"' EXIT
-    [ "$(cat "$state/enabled")" = 1 ] || fail deferred
+    can_install || fail deferred
     [ "$(installed v2rayblisc)" = "$(cat "$txn/current")" ] &&
         [ "$(installed luci-app-v2rayblisc)" = "$(cat "$txn/current")" ] || fail deferred
     if pidof opkg >/dev/null || pidof apk >/dev/null; then fail deferred; fi

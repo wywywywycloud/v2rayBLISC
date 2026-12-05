@@ -12,12 +12,16 @@ const notify = useNotify();
 const state = ref<Awaited<ReturnType<typeof appUpdate>>>();
 const busy = ref(false);
 let timer: ReturnType<typeof setInterval>;
-async function refresh(method: "get" | "post" | "put", enabled?: boolean) {
+async function refresh(
+  method: Parameters<typeof appUpdate>[0],
+  enabled?: boolean,
+) {
   if (busy.value) return;
   busy.value = true;
   try {
     state.value = await appUpdate(method, enabled);
-    if (method === "post") state.value.status = "checking";
+    if (method === "post" || method === "install")
+      state.value.status = "checking";
   } catch (err) {
     if (state.value) state.value.guard = "unknown";
     if (method !== "get") notify.warning(errorText(err));
@@ -108,6 +112,15 @@ onUnmounted(() => clearInterval(timer));
       @click="refresh('post')"
     >
       {{ t("appUpdate.check") }}
+    </v-btn>
+    <v-btn
+      v-if="state.status === 'available'"
+      class="ma-4"
+      color="primary"
+      :disabled="busy"
+      @click="refresh('install')"
+    >
+      {{ t("appUpdate.installNow") }}
     </v-btn>
   </v-list>
 </template>
