@@ -26,7 +26,7 @@ func TestOpenWrtInitialProfileAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := GetSettingNotNil()
-	if !s.SendHWID || !s.RouteOnly || s.NodeProbeMode != "proxy" || s.NodeProbeURL != "" ||
+	if !s.ForwardKillSwitch || s.AutoRestartCore || !s.SendHWID || !s.RouteOnly || s.NodeProbeMode != "proxy" || s.NodeProbeURL != "" ||
 		s.Transparent != TransparentFollowRule || s.TransparentType != TransparentTproxy || s.RulePortMode != RoutingAMode ||
 		s.TproxyExcludedInterfaces != "docker*,veth*,wg*,ppp*" || !s.IpForward || s.PortSharing || s.InboundSniffing != InboundSniffingHttpTLS {
 		t.Fatalf("unexpected OpenWrt settings: %+v", s)
@@ -39,6 +39,7 @@ func TestOpenWrtInitialProfileAndRestart(t *testing.T) {
 		!strings.Contains(GetRoutingA(), "ip(geoip:ru) -> direct") {
 		t.Fatalf("missing Russia preset or update source: %+v", source)
 	}
+	s.ForwardKillSwitch = false
 	s.SendHWID = false
 	s.RouteOnly = false
 	if err := SetSetting(s); err != nil {
@@ -47,13 +48,13 @@ func TestOpenWrtInitialProfileAndRestart(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Open(); err != nil || db.IsNewDB || GetSettingNotNil().SendHWID || GetSettingNotNil().RouteOnly {
-		t.Fatal("saved HWID and routeOnly choices did not survive restart", err)
+	if err := db.Open(); err != nil || db.IsNewDB || GetSettingNotNil().ForwardKillSwitch || GetSettingNotNil().SendHWID || GetSettingNotNil().RouteOnly {
+		t.Fatal("saved OpenWrt settings did not survive restart", err)
 	}
 	if err := db.Set("system", "setting", map[string]string{"transparentType": "redirect"}); err != nil {
 		t.Fatal(err)
 	}
-	if s = GetSettingNotNil(); !s.SendHWID || !s.RouteOnly || s.TransparentType != TransparentRedirect {
+	if s = GetSettingNotNil(); s.ForwardKillSwitch || s.AutoRestartCore || !s.SendHWID || !s.RouteOnly || s.TransparentType != TransparentRedirect {
 		t.Fatal("upgrade from settings without an HWID preference")
 	}
 }

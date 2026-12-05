@@ -29,6 +29,11 @@ func initDBValue() {
 	if err != nil {
 		log.Fatal("initDBValue: %v", err)
 	}
+	if conf.Distribution == "blisc-openwrt" && service.OpenWrtUpdates() {
+		if err := service.InitAppUpdate(); err != nil {
+			log.Warn("Initializing automatic updates: %v", err)
+		}
+	}
 }
 
 func initConfigure() {

@@ -77,15 +77,31 @@ func packageVersion(version string) string {
 	return date + "-r" + n
 }
 
+// InitAppUpdate preserves a separately restored preference on first boot.
+func InitAppUpdate() error {
+	return initAppUpdate(updateDir)
+}
+
+func initAppUpdate(dir string) error {
+	if _, err := os.Lstat(dir + "enabled"); !os.IsNotExist(err) {
+		return err
+	}
+	return setAppUpdate(dir, true)
+}
+
 func SetAppUpdate(enabled bool) error {
-	if err := os.MkdirAll(updateDir, 0700); err != nil {
+	return setAppUpdate(updateDir, enabled)
+}
+
+func setAppUpdate(dir string, enabled bool) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	value := "0"
 	if enabled {
 		value = "1"
 	}
-	return os.WriteFile(updateDir+"enabled", []byte(value), 0600)
+	return os.WriteFile(dir+"enabled", []byte(value), 0600)
 }
 
 func CheckUpdate() (found bool, remote string, err error) {

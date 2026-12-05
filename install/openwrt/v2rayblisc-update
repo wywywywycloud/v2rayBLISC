@@ -261,7 +261,7 @@ probe_proxy() {
 }
 
 healthy() {
-    local address pid stable=0 i
+    local address pid current_pid stable=0 i
     address=$(uci -q get v2raya.config.address || echo 0.0.0.0:2017)
     case "$address" in 0.0.0.0:*|:*) address=127.0.0.1:${address##*:} ;; esac
     pid=
@@ -277,8 +277,9 @@ healthy() {
             { [ ! -e "$txn/transparent" ] || nft list table inet v2raya >/dev/null 2>&1; } &&
             { [ ! -e "$txn/core" ] || pidof v2raya_core >/dev/null; } &&
             { [ -e "$txn/core" ] || ! pidof v2raya_core >/dev/null; }; then
-            [ "$pid" = "$(pidof v2raya)" ] || stable=0
-            pid=$(pidof v2raya)
+            current_pid=$(pidof v2raya) || return 1
+            [ "$pid" = "$current_pid" ] || stable=0
+            pid=$current_pid
             stable=$((stable+1))
             [ "$stable" -lt 3 ] || return 0
         else
@@ -296,7 +297,12 @@ start_app() {
     touch "$run/start"
     /etc/init.d/v2raya restart || return 1
     status health
-    healthy "$1"
+    healthy "$1" || return 1
+    # Prove that a previously working proxy also recovered after rollback.
+    if [ -e "$txn/probe" ] && ! probe_proxy; then
+        sleep 2
+        probe_proxy || return 1
+    fi
 }
 
 finish() {
@@ -408,10 +414,6 @@ EOF
     sync
     apply_pair "$run/next" install
     start_app "$(cat "$txn/target")"
-    if [ -e "$txn/probe" ] && ! probe_proxy; then
-        sleep 2
-        probe_proxy
-    fi
     finish success
 }
 
