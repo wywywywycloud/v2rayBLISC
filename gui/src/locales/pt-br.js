@@ -553,6 +553,7 @@ export default {
     failed: "Falha ao excluir: {message}",
   },
   latency: {
+    unavailable: "Indisponível",
     testing: "testando…",
     failed: "Falha no teste de latência: {message}",
   },

@@ -547,6 +547,7 @@ export default {
     failed: "Не удалось удалить: {message}",
   },
   latency: {
+    unavailable: "Недоступен",
     testing: "Проверка…",
     failed: "Проверка задержки не удалась: {message}",
   },
