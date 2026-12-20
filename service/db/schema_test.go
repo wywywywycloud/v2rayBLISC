@@ -7,7 +7,7 @@ import (
 	"github.com/v2rayA/v2rayA/conf"
 )
 
-func TestOpenWrtDefaultsMigration(t *testing.T) {
+func TestOpenWrtMigrationPreservesSettings(t *testing.T) {
 	database, err := sql.Open(sqliteDriverName, ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -19,24 +19,24 @@ func TestOpenWrtDefaultsMigration(t *testing.T) {
 	}
 	old := conf.Distribution
 	t.Cleanup(func() { conf.Distribution = old })
-	for _, step := range []struct {
-		distribution string
-		want         string
-	}{
-		{"upstream", "false"},
-		{"blisc-openwrt", "true"},
-		{"blisc-openwrt", "false"},
+	conf.Distribution = "blisc-openwrt"
+	for _, saved := range []string{
+		`{"routeOnly":false,"autoRestartCore":false,"forwardKillSwitch":true,"sendHWID":false,"custom":"saved"}`,
+		`{"routeOnly":true,"autoRestartCore":true,"forwardKillSwitch":false,"sendHWID":true}`,
+		`{"transparentType":"redirect"}`,
 	} {
-		if _, err := database.Exec(`INSERT OR REPLACE INTO system_config VALUES ('system:setting', '{"routeOnly":false,"autoRestartCore":false,"forwardKillSwitch":false,"custom":"saved"}')`); err != nil {
+		if _, err := database.Exec("INSERT OR REPLACE INTO system_config VALUES ('system:setting', ?)", saved); err != nil {
 			t.Fatal(err)
 		}
-		conf.Distribution = step.distribution
 		if err := MigrateSchema(database); err != nil {
 			t.Fatal(err)
 		}
-		var kind, recovery, killSwitch, custom string
-		if err := database.QueryRow(`SELECT json_type(value,'$.routeOnly'), json_type(value,'$.autoRestartCore'), json_type(value,'$.forwardKillSwitch'), json_extract(value,'$.custom') FROM system_config WHERE key='system:setting'`).Scan(&kind, &recovery, &killSwitch, &custom); err != nil || kind != step.want || recovery != step.want || killSwitch != "false" || custom != "saved" {
-			t.Fatalf("%s: routeOnly = %s, recovery = %s, kill switch = %s, custom = %q, error = %v", step.distribution, kind, recovery, killSwitch, custom, err)
+		var got string
+		if err := database.QueryRow("SELECT value FROM system_config WHERE key='system:setting'").Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != saved {
+			t.Fatalf("migration changed settings from %s to %s", saved, got)
 		}
 	}
 }

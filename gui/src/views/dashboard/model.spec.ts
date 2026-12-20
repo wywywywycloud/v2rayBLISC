@@ -344,6 +344,7 @@ describe("dashboard", () => {
   });
 
   test("distinguishes a failed probe from a live zero delay in the picker", async () => {
+    vi.mocked(getOutbound).mockRejectedValueOnce(new Error("offline"));
     wrapper = mountWithApp(DashboardView);
     await flushPromises();
     const store = useAppStore();
@@ -364,7 +365,8 @@ describe("dashboard", () => {
     expect(wrapper.get(".dashboard-latency").text()).not.toContain("0 ms");
     await connection.get(".dashboard-node-name").trigger("click");
     await flushPromises();
-    const item = document.querySelectorAll('[role="menuitemradio"]')[1];
+    const [auto, item] = document.querySelectorAll('[role="menuitemradio"]');
+    expect(auto.querySelector(".v-list-item-subtitle")).toBeNull();
     expect(item.textContent).toContain("Unavailable");
     store.observatory.proxy[0].alive = true;
     await flushPromises();

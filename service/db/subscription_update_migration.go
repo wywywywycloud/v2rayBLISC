@@ -47,8 +47,6 @@ func migrateSubscriptionUpdatePolicy(store subscriptionPolicyStore) error {
 		if _, err := store.Exec("UPDATE subscriptions SET update_mode = ?, update_interval_minutes = ? WHERE update_mode = 'disabled'", mode, minutes); err != nil {
 			return err
 		}
-	}
-	if setting != "" {
 		setting, err = sjson.Set(setting, "subscriptionAutoUpdateMode", "none")
 		if err != nil {
 			return fmt.Errorf("reset legacy subscription update mode: %w", err)
