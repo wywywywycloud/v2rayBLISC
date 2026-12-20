@@ -7,6 +7,7 @@ import { getOutbound, putOutbound, type OutboundSetting } from "@/api";
 import { errorText } from "@/api/errors";
 import { useNotify } from "@/composables";
 import { required } from "@/dialogs/Server/forms/parts/rules";
+import { groupStrategies } from "@/views/settings/options";
 
 defineOptions({ name: "OutboundGroupDialog" });
 const props = defineProps<{ outbound: string }>();
@@ -81,12 +82,7 @@ async function save() {
         />
         <v-select
           v-model="setting.type"
-          :items="[
-            { value: 'leastping', title: t('setting.options.leastPing') },
-            { value: 'leastload', title: t('outbound.strategies.leastLoad') },
-            { value: 'roundrobin', title: t('outbound.strategies.roundRobin') },
-            { value: 'random', title: t('outbound.strategies.random') },
-          ]"
+          :items="groupStrategies(t)"
           :label="t('outbound.type')"
         />
       </v-form>

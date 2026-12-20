@@ -70,6 +70,7 @@ test.each(["leastping", "leastload", "roundrobin", "random"])(
     let wrapper = mountWithApp(OutboundGroup, { props: { outbound: "proxy" } });
     await flushPromises();
     const select = wrapper.getComponent(VSelect);
+    expect(select.props("label")).toBe("Auto-selection strategy");
     expect(select.props("items")).toEqual(
       expect.arrayContaining([expect.objectContaining({ value: strategy })]),
     );

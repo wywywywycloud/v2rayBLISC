@@ -767,7 +767,7 @@ export default {
       "Не удалось сохранить настройки группы прокси: {message}",
     probeUrl: "URL проверки",
     probeInterval: "Интервал проверки",
-    type: "Тип",
+    type: "Стратегия автовыбора",
     strategies: {
       leastLoad: "Наименьшая нагрузка",
       roundRobin: "По очереди",

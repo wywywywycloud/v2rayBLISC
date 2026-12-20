@@ -741,7 +741,7 @@ export default {
     settingSaveFailed: "无法保存代理分组设置：{message}",
     probeUrl: "探测 URL",
     probeInterval: "探测间隔",
-    type: "类型",
+    type: "自动选择策略",
     strategies: {
       leastLoad: "最低负载",
       roundRobin: "轮流选择",

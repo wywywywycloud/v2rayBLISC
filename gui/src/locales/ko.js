@@ -755,7 +755,7 @@ export default {
     settingSaveFailed: "프록시 그룹 설정 저장 실패: {message}",
     probeUrl: "탐색 URL",
     probeInterval: "탐색 간격",
-    type: "유형",
+    type: "자동 선택 전략",
     strategies: {
       leastLoad: "최소 부하",
       roundRobin: "순차 선택",

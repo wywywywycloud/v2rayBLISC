@@ -758,7 +758,7 @@ export default {
     settingSaveFailed: "ذخیره تنظیمات گروه پروکسی ناموفق بود: {message}",
     probeUrl: "نشانی آزمون",
     probeInterval: "فاصله آزمون",
-    type: "نوع",
+    type: "راهبرد انتخاب خودکار",
     strategies: {
       leastLoad: "کمترین بار",
       roundRobin: "چرخشی",

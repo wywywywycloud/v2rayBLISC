@@ -766,7 +766,7 @@ export default {
     settingSaveFailed: "Failed to save proxy group settings: {message}",
     probeUrl: "Probe URL",
     probeInterval: "Probe Interval",
-    type: "Type",
+    type: "Auto-selection strategy",
     strategies: {
       leastLoad: "Least load",
       roundRobin: "Round robin",

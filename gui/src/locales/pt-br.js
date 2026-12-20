@@ -776,7 +776,7 @@ export default {
       "Falha ao salvar as configurações do grupo de proxy: {message}",
     probeUrl: "URL de sondagem",
     probeInterval: "Intervalo de sondagem",
-    type: "Tipo",
+    type: "Estratégia de seleção automática",
     strategies: {
       leastLoad: "Menor carga",
       roundRobin: "Rodízio",
