@@ -226,9 +226,15 @@ func (p *Process) WaitUntilExit(ctx context.Context) error {
 	}
 }
 
-func RunWithLog(ctx context.Context, name string, argv []string, dir string, env []string) (*os.Process, error) {
-	cmd := exec.CommandContext(ctx, name)
+// NewCoreCommand ties both service and probe cores to the lifetime of v2rayA.
+func NewCoreCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
 	setCoreParentDeathSignal(cmd)
+	return cmd
+}
+
+func RunWithLog(ctx context.Context, name string, argv []string, dir string, env []string) (*os.Process, error) {
+	cmd := NewCoreCommand(ctx, name)
 	cmd.Args = argv
 	cmd.Dir = dir
 	cmd.Env = env
