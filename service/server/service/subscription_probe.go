@@ -22,21 +22,28 @@ func anyReachable(ctx context.Context, nodes []serverObj.ServerObj, url string, 
 		which[i] = new(configure.Which)
 	}
 	healthy := false
-	err := withProbeCore(ctx, nodes, which, func(ports []string) error {
+	err := withProbeCore(ctx, nodes, which, func(routes []probeRoute) error {
 		// One request at a time leaves no probes running after the first success.
-		for i, port := range ports {
+		var localErr error
+		for i, route := range routes {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if port == "" {
+			if route.port == "" && route.node == nil {
 				return fmt.Errorf("unsupported probe candidate")
 			}
-			if httpLatency(ctx, which[i], port, timeout, url) {
+			ok, err := httpLatency(ctx, which[i], route, timeout, url)
+			if err != nil {
+				localErr = err
+			} else if ok {
 				healthy = true
-				break
+				return ctx.Err()
 			}
 		}
-		return ctx.Err()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return localErr
 	})
 	return healthy, err
 }

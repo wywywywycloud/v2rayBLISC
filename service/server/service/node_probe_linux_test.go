@@ -16,6 +16,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func TestNodeProbeRunningCore(t *testing.T) {
+	testNodeProbeRealCore(t, true)
+}
+
 func TestProbeCoreMemory(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOST_PROC", dir)
