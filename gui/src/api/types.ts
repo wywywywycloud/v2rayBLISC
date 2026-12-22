@@ -59,6 +59,7 @@ export interface TouchSubscription {
 
 /** touch.Touch */
 export interface Touch {
+  missingPins?: string[];
   servers: TouchServer[];
   subscriptions: TouchSubscription[];
   connectedServer: Which[] | null;

@@ -85,6 +85,8 @@ func PutOutbound(ctx *gin.Context) {
 		members = configure.NewNodeRefs(nil)
 	}
 	next := data.Setting.OutboundSetting
+	// Only the selection endpoint can explicitly pin a member or resume Auto.
+	next.Selected = previous.Selected
 	next.AutoAdd = previous.AutoAdd
 	if data.Setting.AutoAdd != nil {
 		next.AutoAdd = *data.Setting.AutoAdd

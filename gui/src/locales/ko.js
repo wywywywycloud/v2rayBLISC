@@ -127,6 +127,7 @@ export default {
     nodeLatency: "노드 지연 시간",
     moreMembers: "{n}개 더 보기",
     inUse: "사용 중인 노드",
+    missingPin: "지정한 노드를 사용할 수 없습니다",
     pinned: "고정됨",
     balanced: "자동 (멤버 {n}개)",
     switchNode: "전환",

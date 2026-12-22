@@ -14,6 +14,7 @@ import (
 	"github.com/v2rayA/v2rayA/common/resolv"
 	"github.com/v2rayA/v2rayA/conf"
 	"github.com/v2rayA/v2rayA/db/configure"
+	"github.com/v2rayA/v2rayA/kernel/iptables"
 	"github.com/v2rayA/v2rayA/kernel/v2ray/asset"
 	"github.com/v2rayA/v2rayA/pkg/util/log"
 )
@@ -234,10 +235,23 @@ func (m *CoreProcessManager) afterStop(p *Process) {
 	}
 }
 
+// Also clear a guard left by an interrupted reload on the next successful
+// start or explicit stop. Never touch the permanent Kill Switch here.
+func clearReloadGuard() {
+	if conf.Distribution == "blisc-openwrt" && iptables.IsNft() {
+		if err := iptables.SetReloadGuard(false); err != nil {
+			log.Warn("remove temporary forwarding guard: %v", err)
+		}
+	}
+}
+
 func (m *CoreProcessManager) Stop(saveRunning bool) {
 	m.mu.Lock()
 	m.recovery.cancel()
 	defer m.mu.Unlock()
+	if saveRunning {
+		defer clearReloadGuard()
+	}
 	if m.p == nil {
 		return
 	}
@@ -428,6 +442,16 @@ func (m *CoreProcessManager) start(t *Template, retry *recoveryTimer) (err error
 	if retry == nil {
 		m.recovery.cancel()
 	}
+	// A subscription refresh can replace a live TProxy core. Block forwarding
+	// before tearing down interception, until the new core is fully installed.
+	if conf.Distribution == "blisc-openwrt" && m.p != nil && m.transparentOn.Load() &&
+		m.p.template.Setting.TransparentType == configure.TransparentTproxy && iptables.IsNft() {
+		if err := iptables.SetReloadGuard(true); err != nil {
+			m.mu.Unlock()
+			_ = t.Close()
+			return fmt.Errorf("protect forwarding during core reload: %w", err)
+		}
+	}
 	m.stop(true)
 	// A marker left by a start that never committed is torn down first. A
 	// teardown that fails is logged, not fatal: refusing every later start
@@ -507,6 +531,7 @@ func (m *CoreProcessManager) start(t *Template, retry *recoveryTimer) (err error
 	if err = configure.SetHostState(nil); err != nil {
 		return err
 	}
+	clearReloadGuard()
 	m.recovery.timer = nil
 	if !testing {
 		m.recovery.started = time.Now()

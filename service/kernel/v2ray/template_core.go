@@ -187,7 +187,11 @@ func WriteV2rayConfig(content []byte) (err error) {
 
 func NewEmptyTemplate(setting *configure.Setting) (t *Template) {
 	t = new(Template)
-	t.Variant, t.CoreVersion, _ = where.GetV2rayServiceVersion()
+	if running := ProcessManager.GetRunningTemplate(); running != nil {
+		t.Variant, t.CoreVersion = running.Variant, running.CoreVersion
+	} else {
+		t.Variant, t.CoreVersion, _ = where.GetV2rayServiceVersion()
+	}
 	if setting != nil {
 		setting.FillEmpty()
 	} else {

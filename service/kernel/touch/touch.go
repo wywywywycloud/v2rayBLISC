@@ -15,6 +15,7 @@ Touch是树型结构的前后端通信形式，其结构设计和前端统一。
 */
 type SubscriptionStatus string
 type Touch struct {
+	MissingPins      []string           `json:"missingPins,omitempty"`
 	Servers          []Server           `json:"servers"`
 	Subscriptions    []Subscription     `json:"subscriptions"`
 	ConnectedServers []*configure.Which `json:"connectedServer"` //冗余一个信息，方便查找
@@ -119,7 +120,7 @@ func GenerateTouch() (t Touch) {
 		}
 	}
 	t.ConnectedServers = configure.GetConnectedServers().ToWhiches()
-	markSelected(t.ConnectedServers, configure.LocatorOf(servers, subscriptions))
+	t.MissingPins = markSelected(t.ConnectedServers, configure.LocatorOf(servers, subscriptions))
 	//补充TYPE
 	for i := range t.Subscriptions {
 		t.Subscriptions[i].TYPE = configure.SubscriptionType
@@ -135,12 +136,14 @@ func GenerateTouch() (t Touch) {
 
 // markSelected flags the member each group routes through alone, when its
 // setting names one that is still a member.
-func markSelected(connected []*configure.Which, loc *configure.Locator) {
+func markSelected(connected []*configure.Which, loc *configure.Locator) []string {
 	selected := make(map[string]string)
-	for _, w := range connected {
-		if _, ok := selected[w.Outbound]; !ok {
-			selected[w.Outbound] = configure.GetOutboundSetting(w.Outbound).Selected
+	for _, name := range configure.GetOutbounds() {
+		if link := configure.GetOutboundSetting(name).Selected; link != "" {
+			selected[name] = link
 		}
+	}
+	for _, w := range connected {
 		link := selected[w.Outbound]
 		if link == "" {
 			continue
@@ -150,5 +153,14 @@ func markSelected(connected []*configure.Which, loc *configure.Locator) {
 			continue
 		}
 		w.Selected = sr.ServerObj.ExportToURL() == link
+		if w.Selected {
+			delete(selected, w.Outbound)
+		}
 	}
+	// Never send the saved share links with the status.
+	var missing []string
+	for name := range selected {
+		missing = append(missing, name)
+	}
+	return missing
 }

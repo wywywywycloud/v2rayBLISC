@@ -45,6 +45,7 @@ const {
   busy,
   error,
   members,
+  missingPin,
   nodeInUse,
   stateLabel,
   canToggle,
@@ -128,7 +129,9 @@ watch(
   },
 );
 const selectionValue = computed(
-  () => members.value.find((m) => m.which.selected)?.key ?? "auto",
+  () =>
+    members.value.find((m) => m.which.selected)?.key ??
+    (missingPin.value ? undefined : "auto"),
 );
 const selectionItems = computed(() => [
   {
@@ -256,7 +259,7 @@ defineExpose({ sync });
           type="list-item-two-line"
           class="bg-transparent"
         />
-        <template v-else-if="members.length">
+        <template v-else-if="members.length || missingPin">
           <v-menu v-model="pickerOpen">
             <template #activator="{ props: menu }">
               <v-btn
@@ -270,7 +273,9 @@ defineExpose({ sync });
                 <span class="md3-title-medium dashboard-wrap" dir="auto">{{
                   nodeInUse
                     ? nodeInUse.row.name || nodeInUse.row.address
-                    : t("dashboard.autoFastest")
+                    : missingPin
+                      ? t("dashboard.missingPin")
+                      : t("dashboard.autoFastest")
                 }}</span>
               </v-btn>
             </template>
@@ -307,7 +312,7 @@ defineExpose({ sync });
               >{{ t("dashboard.pinned") }}</v-chip
             >
             <v-chip
-              v-else-if="members.length >= 2"
+              v-else-if="!missingPin && members.length >= 2"
               size="small"
               variant="tonal"
               >{{ t("dashboard.balanced", members.length) }}</v-chip

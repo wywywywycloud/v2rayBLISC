@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -146,7 +147,7 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 		}
 		vms[i] = sr.ServerObj
 	}
-	err := withProbeCore(ctx, vms, which, func(inboundPortMap []string) error {
+	err := withProbeCore(ctx, vms, which, func(routes []probeRoute) error {
 		//limit the concurrency
 		wg := new(sync.WaitGroup)
 		if maxParallel < 1 {
@@ -170,7 +171,7 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 				}
 				defer func() { <-cc; wg.Done() }()
 				report.send(which[i], true)
-				httpLatency(ctx, which[i], inboundPortMap[i], timeout, customTestUrl)
+				httpLatency(ctx, which[i], routes[i], timeout, customTestUrl)
 				report.send(which[i], false)
 				if showLog {
 					log.Info("Test done[%v]%v: %v", i+1, which[i].Latency, which[i].Link)
@@ -198,11 +199,16 @@ func TestHttpLatency(ctx context.Context, which []*configure.Which, timeout time
 	return which, ctx.Err()
 }
 
-// Manual and scheduled batches share one temporary core, even when a
-// dashboard request interrupts an update during core startup or shutdown.
+// Manual and scheduled batches share one slot, including during cancellation.
 var probeSlot = make(chan struct{}, 1)
 
-func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*configure.Which, run func([]string) error) error {
+type probeRoute struct {
+	process *v2ray.Process
+	node    serverObj.ServerObj
+	port    string
+}
+
+func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*configure.Which, run func([]probeRoute) error) error {
 	select {
 	case probeSlot <- struct{}{}:
 		defer func() { <-probeSlot }()
@@ -211,6 +217,13 @@ func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*conf
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	routes := make([]probeRoute, len(vms))
+	if process := v2ray.ProcessManager.Process(); runtime.GOOS == "linux" && process != nil {
+		for i, node := range vms {
+			routes[i] = probeRoute{process: process, node: node}
+		}
+		return run(routes)
 	}
 	setting := *configure.GetSettingNotNil()
 	setting.MuxOn = configure.No
@@ -225,7 +238,7 @@ func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*conf
 		}
 	}()
 	for i, v := range vms {
-		if which[i].Latency != "" {
+		if v == nil || which[i].Latency != "" {
 			continue
 		}
 		//find a port for the inbound
@@ -277,6 +290,7 @@ func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*conf
 		}
 		tmpl.Inbounds[len(tmpl.Inbounds)-1].Listen = listenAddr
 		inboundPortMap[i] = v2rayInboundPort
+		routes[i].port = v2rayInboundPort
 	}
 	for _, l := range toClose {
 		_ = l.Close()
@@ -287,7 +301,7 @@ func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*conf
 	addHosts(tmpl, vms)
 	tmpl.SetOutboundSockopt()
 	if len(tmpl.Inbounds) == 0 {
-		return run(inboundPortMap)
+		return run(routes)
 	}
 	stop, err := startProbeCore(ctx, tmpl, inboundPortMap)
 	if err != nil {
@@ -295,14 +309,36 @@ func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*conf
 	}
 	defer stop()
 
-	return run(inboundPortMap)
+	return run(routes)
 }
 
-func httpLatency(ctx context.Context, which *configure.Which, port string, timeout time.Duration, customTestUrl string) bool {
-	c, err := httpClient.GetHttpClientWithProxy("socks5://127.0.0.1:" + port)
-	if err != nil {
+var errProbeSetup = errors.New("running core could not prepare node probe")
+
+func httpLatency(ctx context.Context, which *configure.Which, route probeRoute, timeout time.Duration, customTestUrl string) (bool, error) {
+	if (route.process != nil && route.node == nil) || (route.process == nil && route.port == "") {
 		which.Latency = "SYSTEM ERROR"
-		return false
+		return false, errProbeSetup
+	}
+	var c *http.Client
+	if route.process != nil {
+		// net/http detaches pending dials from the request context. Bound the
+		// socket handshake too, so canceled checks cannot start a late probe.
+		dialCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		c = &http.Client{Transport: &http.Transport{DialContext: func(_ context.Context, _, addr string) (net.Conn, error) {
+			conn, err := route.process.DialProbe(dialCtx, route.node, addr)
+			if err != nil {
+				return nil, errProbeSetup
+			}
+			return conn, nil
+		}}}
+	} else {
+		var err error
+		c, err = httpClient.GetHttpClientWithProxy("socks5://127.0.0.1:" + route.port)
+		if err != nil {
+			which.Latency = "SYSTEM ERROR"
+			return false, err
+		}
 	}
 	defer c.CloseIdleConnections()
 	c.Timeout = timeout
@@ -318,7 +354,7 @@ func httpLatency(ctx context.Context, which *configure.Which, port string, timeo
 	req, err := http.NewRequestWithContext(ctx, "GET", testUrl, nil)
 	if err != nil {
 		which.Latency = "SYSTEM ERROR"
-		return false
+		return false, err
 	}
 	//req, _ := http.NewRequest("GET", "http://www.gstatic.com/generate_204", nil)
 	req.Header.Set("Accept", "*/*")
@@ -328,10 +364,14 @@ func httpLatency(ctx context.Context, which *configure.Which, port string, timeo
 	req.Header.Set("User-Agent", "curl/7.70.0")
 	resp, err := c.Do(req)
 	if err != nil && ctx.Err() != nil {
-		return false
+		return false, ctx.Err()
+	}
+	if errors.Is(err, errProbeSetup) {
+		which.Latency = "SYSTEM ERROR"
+		return false, errProbeSetup
 	}
 	setHTTPLatencyResult(which, resp, err, t)
-	return err == nil && resp != nil && resp.StatusCode >= 200 && resp.StatusCode < 300
+	return err == nil && resp != nil && resp.StatusCode >= 200 && resp.StatusCode < 300, nil
 }
 
 func setHTTPLatencyResult(which *configure.Which, resp *http.Response, err error, started time.Time) {
@@ -365,7 +405,7 @@ func setHTTPLatencyResult(which *configure.Which, resp *http.Response, err error
 		}
 		return
 	}
-	which.Latency = fmt.Sprintf("%.0fms", time.Since(started).Seconds()*1000)
+	which.Latency = fmt.Sprintf("%dms", max(1, time.Since(started).Round(time.Millisecond).Milliseconds()))
 }
 
 func isSupportedObj(obj serverObj.ServerObj) (bool, error) {

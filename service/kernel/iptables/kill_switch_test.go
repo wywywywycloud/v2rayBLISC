@@ -7,6 +7,15 @@ import (
 	"github.com/v2rayA/v2rayA/db/configure"
 )
 
+func TestReloadGuardIsIndependent(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		rules := forwardRules("v2raya_reload", on, nil, nil)
+		if strings.Contains(rules, "v2raya_guard") || !strings.Contains(rules, "delete table inet v2raya_reload") || strings.Contains(rules, "counter drop") != on {
+			t.Fatal(rules)
+		}
+	}
+}
+
 func TestForwardKillSwitch(t *testing.T) {
 	old, run := Redirect, executeCommandWithInput
 	t.Cleanup(func() { Redirect, executeCommandWithInput = old, run })
@@ -46,7 +55,7 @@ func TestForwardKillSwitch(t *testing.T) {
 	if err := SetForwardKillSwitch(false, g); err != nil || len(batches) != 2 || strings.Contains(batches[1], "hook") {
 		t.Fatal(err, batches)
 	}
-	if rules := forwardRules(true, nil, nil); strings.Contains(rules, "daddr") || !strings.Contains(rules, "counter drop") {
+	if rules := forwardRules("v2raya_guard", true, nil, nil); strings.Contains(rules, "daddr") || !strings.Contains(rules, "counter drop") {
 		t.Fatal(rules)
 	}
 }

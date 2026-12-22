@@ -8,10 +8,20 @@ import (
 )
 
 func TestEmptyAutomaticGroupDoesNotFallThrough(t *testing.T) {
+	checkBlockedGroup(t, true, "")
+}
+
+func TestMissingPinDoesNotFallThrough(t *testing.T) {
+	checkBlockedGroup(t, false, "socks5://gone:1080")
+}
+
+func checkBlockedGroup(t *testing.T, automatic bool, selected string) {
+	t.Helper()
 	previous := configure.GetOutboundSetting("proxy")
 	t.Cleanup(func() { _ = configure.SetOutboundSetting("proxy", previous) })
 	setting := configure.DefaultOutboundSetting()
-	setting.AutoAdd = true
+	setting.AutoAdd = automatic
+	setting.Selected = selected
 	if err := configure.SetOutboundSetting("proxy", setting); err != nil {
 		t.Fatal(err)
 	}
