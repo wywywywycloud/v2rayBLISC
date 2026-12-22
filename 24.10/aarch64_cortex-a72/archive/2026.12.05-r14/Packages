@@ -1,0 +1,29 @@
+Package: luci-app-v2rayblisc
+Architecture: all
+Maintainer: wywywywycloud <100153948+wywywywycloud@users.noreply.github.com>
+Section: luci
+Depends: luci-base
+License: Apache-2.0
+Source: https://github.com/wywywywycloud/v2rayBLISC
+Installed-Size: 30720
+Filename: luci-app-v2rayblisc_2026.12.05-r14_all.ipk
+Size: 7320
+SHA256sum: 324186d154c39c745e00d531e6cafffe8da9123e3eb0e4232f43ae328e3df26c
+Description: LuCI settings, status and log for v2rayBLISC
+Version: 2026.12.05-r14
+
+Package: v2rayblisc
+Version: 2026.12.05-r14
+Architecture: aarch64_cortex-a72
+Maintainer: wywywywycloud <100153948+wywywywycloud@users.noreply.github.com>
+Section: net
+Depends: ca-bundle, ip-full, kmod-nft-tproxy, v2ray-geoip, v2ray-geosite, luci-app-v2rayblisc
+Conflicts: v2raya
+License: AGPL-3.0-only AND MPL-2.0
+Source: https://github.com/wywywywycloud/v2rayBLISC
+Installed-Size: 26193920
+Filename: v2rayblisc_2026.12.05-r14_aarch64_cortex-a72.ipk
+Size: 25196742
+SHA256sum: 4de44dabd9b64be9c03b90aecd1aa3594fb549cae15646572a8bf8070d672d8e
+Description: v2rayA service, web interface and matching Xray-based core
+
