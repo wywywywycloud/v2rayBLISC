@@ -49,6 +49,9 @@ func serveProbe(server *core.Instance, conn net.Conn) {
 	if err := json.NewDecoder(io.LimitReader(conn, 1<<20)).Decode(&req); err != nil {
 		return
 	}
+	if (req.Tag == "") == (len(req.Config) == 0) {
+		return
+	}
 	dest, err := xnet.ParseDestination("tcp:" + req.Address)
 	if err != nil || dest.Port == 0 {
 		return
@@ -78,12 +81,23 @@ func serveProbe(server *core.Instance, conn net.Conn) {
 			return
 		}
 	}
+	// Inspect the actual handler, not a user-controlled tag. Neither a
+	// direct outbound nor a loopback into normal routing is a node check.
+	switch h.ProxySettings().GetType() {
+	case "xray.proxy.http.ClientConfig", "xray.proxy.socks.ClientConfig",
+		"xray.proxy.vless.outbound.Config", "xray.proxy.vmess.outbound.Config",
+		"xray.proxy.shadowsocks.ClientConfig", "xray.proxy.shadowsocks_2022.ClientConfig",
+		"xray.proxy.trojan.ClientConfig", "xray.proxy.hysteria.ClientConfig",
+		"xray.proxy.wireguard.DeviceConfig", "xray.proxy.masque.ClientConfig":
+	default:
+		return
+	}
 	// The client waits for this acknowledgement before sending HTTP or TLS.
 	// A setup failure is local and must not count as a failed node.
 	if _, err := conn.Write([]byte{1}); err != nil {
 		return
 	}
-	ctx = session.ContextWithContent(ctx, &session.Content{})
+	ctx = session.ContextWithContent(ctx, &session.Content{SkipDNSResolve: true})
 	ctx = session.ContextWithOutbounds(ctx, []*session.Outbound{{Tag: h.Tag(), Target: dest, OriginalTarget: dest}})
 	h.Dispatch(ctx, &transport.Link{Reader: buf.NewReader(conn), Writer: buf.NewWriter(conn)})
 }

@@ -21,6 +21,13 @@ import (
 	"github.com/v2rayA/v2rayA/kernel/v2ray"
 )
 
+func TestMissingProbeRoute(t *testing.T) {
+	w := new(configure.Which)
+	if ok, err := httpLatency(context.Background(), w, probeRoute{}, time.Second, "http://127.0.0.1/"); ok || err != errProbeSetup || w.Latency != "SYSTEM ERROR" {
+		t.Fatalf("unbound check: %v %v %q", ok, err, w.Latency)
+	}
+}
+
 func TestNodeProbeValidation(t *testing.T) {
 	for _, target := range []string{"", "https://example.com/generate_204", "http://127.0.0.1:8080/check?q=1"} {
 		if err := ValidateNodeProbe("proxy", target); err != nil {
@@ -41,7 +48,7 @@ func TestNodeProbeOnlyAccepts2xx(t *testing.T) {
 	for _, status := range []int{200, 204, 299, 301, 302, 404, 503} {
 		which := new(configure.Which)
 		setHTTPLatencyResult(which, &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(""))}, nil, time.Now())
-		if strings.HasSuffix(which.Latency, "ms") != (status < 300) {
+		if which.Latency == "0ms" || strings.HasSuffix(which.Latency, "ms") != (status < 300) {
 			t.Fatalf("status %d: %s", status, which.Latency)
 		}
 	}

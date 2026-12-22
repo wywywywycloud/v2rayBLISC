@@ -238,7 +238,7 @@ func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*conf
 		}
 	}()
 	for i, v := range vms {
-		if which[i].Latency != "" {
+		if v == nil || which[i].Latency != "" {
 			continue
 		}
 		//find a port for the inbound
@@ -315,10 +315,18 @@ func withProbeCore(ctx context.Context, vms []serverObj.ServerObj, which []*conf
 var errProbeSetup = errors.New("running core could not prepare node probe")
 
 func httpLatency(ctx context.Context, which *configure.Which, route probeRoute, timeout time.Duration, customTestUrl string) (bool, error) {
+	if (route.process != nil && route.node == nil) || (route.process == nil && route.port == "") {
+		which.Latency = "SYSTEM ERROR"
+		return false, errProbeSetup
+	}
 	var c *http.Client
 	if route.process != nil {
+		// net/http detaches pending dials from the request context. Bound the
+		// socket handshake too, so canceled checks cannot start a late probe.
+		dialCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
 		c = &http.Client{Transport: &http.Transport{DialContext: func(_ context.Context, _, addr string) (net.Conn, error) {
-			conn, err := route.process.DialProbe(ctx, route.node, addr)
+			conn, err := route.process.DialProbe(dialCtx, route.node, addr)
 			if err != nil {
 				return nil, errProbeSetup
 			}
@@ -397,7 +405,7 @@ func setHTTPLatencyResult(which *configure.Which, resp *http.Response, err error
 		}
 		return
 	}
-	which.Latency = fmt.Sprintf("%.0fms", time.Since(started).Seconds()*1000)
+	which.Latency = fmt.Sprintf("%dms", max(1, time.Since(started).Round(time.Millisecond).Milliseconds()))
 }
 
 func isSupportedObj(obj serverObj.ServerObj) (bool, error) {
