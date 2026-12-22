@@ -9,10 +9,17 @@ sed -n '/^check_flash() {/,/^prepare() {/ { /^prepare() {/!p; }' ../v2rayblisc-u
 old=$tmpdir/old
 next=$tmpdir/next
 state=$tmpdir
+txn=$tmpdir
 mkdir "$old" "$next"
 printf 'main v arch 25209578 26161393\nui v all 7482 16122\n' > "$old/meta"
 printf 'main v arch 25211684 26164398\nui v all 7485 16122\n' > "$next/meta"
-du() { echo 1076; }
+du() {
+    case "$2" in
+        /etc/v2raya) echo "$db_kb" ;;
+        /overlay/upper/usr/bin/v2raya) printf '%s\n' "$service" "$core" ;;
+        *) exit 1 ;;
+    esac
+}
 free_kb() { echo "$free"; }
 memory() { echo "$ram"; }
 reclaimable() { echo "$anon"; }
@@ -24,6 +31,7 @@ reject() {
     [ "$result" = space ]
 }
 
+db_kb=1076 service=0 core=0
 free=58656 ram=32412 anon=66000
 check_flash 24625
 kb=$(download_kb)
@@ -40,4 +48,63 @@ free=50000
 reject check_flash 24625
 free=24000
 reject check_projected "$kb"
+
+# Cortex-A53, r10 -> r13. Only the stopped executables can be reused.
+printf 'main v arch 25210396 26163466\nui v all 7480 16122\n' > "$old/meta"
+printf 'main v arch 25220955 26174610\nui v all 7485 16122\n' > "$next/meta"
+free=37724 db_kb=4152 service=11712 core=13788
+check_flash 24626
+[ -s "$txn/reclaim" ]
+free=13098
+check_flash 0
+[ -s "$txn/reclaim" ]
+free=37724
+core=0
+reject check_flash 24626
+core=20000
+free=32874
+reject check_flash 24626
+
+# Run the real package dispatch against disposable files and a recording opkg.
+sed -n '/^apply_pair() {/,/^}/p' ../v2rayblisc-update |
+    sed 's|/usr/bin/v2raya|"$tmpdir"/v2raya|g' > "$tmpdir/apply"
+. "$tmpdir/apply"
+pm=opkg arch=arch
+opkg() { echo "$*" > "$tmpdir/args"; }
+sync() { :; }
+for dir in "$old" "$next"; do
+    (cd "$dir" && echo signed > payload && sha256sum payload > sums)
+done
+touch "$tmpdir/v2raya" "$tmpdir/v2raya_core"
+apply_pair "$next" test
+grep -q -- '--noaction --force-space' "$tmpdir/args"
+[ -e "$tmpdir/v2raya" ]
+[ -e "$tmpdir/v2raya_core" ]
+echo damaged > "$old/payload"
+if (apply_pair "$next" install) > "$tmpdir/log" 2>&1; then exit 1; fi
+grep -qx signature "$tmpdir/log"
+[ ! -e "$txn/ready" ]
+[ -e "$tmpdir/v2raya" ]
+[ -e "$tmpdir/v2raya_core" ]
+echo signed > "$old/payload"
+free=29672
+if (apply_pair "$next" install) > "$tmpdir/log"; then exit 1; fi
+grep -qx space "$tmpdir/log"
+[ -e "$txn/ready" ]
+grep -q -- '--noaction' "$tmpdir/args"
+[ ! -e "$tmpdir/v2raya" ]
+[ ! -e "$tmpdir/v2raya_core" ]
+apply_pair "$old" restore
+grep -q -- '--force-reinstall' "$tmpdir/args"
+if grep -q -- '--force-space' "$tmpdir/args"; then exit 1; fi
+free=29673
+apply_pair "$next" install
+if grep -q -- '--force-space' "$tmpdir/args"; then exit 1; fi
+free=60000
+check_flash 0
+[ ! -e "$txn/reclaim" ]
+touch "$tmpdir/v2raya" "$tmpdir/v2raya_core"
+apply_pair "$next" install
+[ -e "$tmpdir/v2raya" ]
+[ -e "$tmpdir/v2raya_core" ]
 echo "Resource checks passed"
