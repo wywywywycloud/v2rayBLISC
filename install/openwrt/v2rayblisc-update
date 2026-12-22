@@ -95,13 +95,21 @@ packages() {
     (cd "$dir" && sha256sum ./*.*pk > sums)
 }
 
+# Checking listed entries alone would accept a truncated, one-package manifest.
+verify_pair() {
+    local actual
+    (cd "$1" && set -- ./*.*pk && [ "$#" -eq 2 ] &&
+        actual=$(sha256sum "$@") && [ "$actual" = "$(cat sums)" ])
+}
+
 apply_pair() {
     local dir="$1" mode="$2"
-    (cd "$dir" && sha256sum -c sums) || return 1
+    verify_pair "$dir" || return 1
     if [ "$mode" = install ]; then
         # Until both pairs are intact, recovery can restart the existing files.
-        [ ! -f "$txn/reclaim" ] || (cd "$old" && sha256sum -c sums) || fail signature
-        touch "$txn/ready"
+        verify_pair "$old" || fail signature
+        check_flash 0
+        touch "$txn/ready" || return 1
         sync
     fi
     if [ "$mode" != test ] && [ -f "$txn/reclaim" ]; then
@@ -116,8 +124,8 @@ apply_pair() {
         case "$mode" in test) set -- "$@" --simulate ;; restore) set -- "$@" --force-reinstall ;; esac
         apk "$@" "$dir"/luci-*.apk "$dir"/v2rayblisc-*.apk
     else
-        printf 'dest root /\nlists_dir ext %s\narch all 1\narch %s 100\n' "$dir" "$arch" > "$dir/opkg.conf" || return 1
-        set -- -f "$dir/opkg.conf"
+        printf 'dest root /\nlists_dir ext %s\narch all 1\narch %s 100\n' "$dir" "$arch" > "$run/opkg.conf" || return 1
+        set -- -f "$run/opkg.conf"
         case "$mode" in
             test)
                 set -- "$@" --noaction
@@ -150,7 +158,11 @@ reclaimable() {
 
 check_flash() {
     local db installed available required reusable
-    db=$(du -sk /etc/v2raya | awk '{print $1}')
+    # Once copied, the snapshot is already reflected in df.
+    db=0
+    if [ ! -d "$txn/data" ]; then
+        db=$(du -sk /etc/v2raya | awk '{print $1}')
+    fi
     installed=$(awk 'FNR==NR {a+=$5;next} {b+=$5} END {print int((a>b?a:b)/1024)}' "$old/meta" "$next/meta")
     available=$(free_kb "$state")
     required=$(($1+db+4096))
@@ -463,6 +475,7 @@ install_update() {
     wget -T 5 -qO "$run/version" "http://$address/api/version" || fail deferred
     [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ] && touch "$txn/accounts"
     # The archive transfer and connectivity probes can take time.
+    check_flash 0
     if [ -f "$txn/deferred-url" ]; then check_projected "$(download_kb)"; fi
     cat > "$early" <<'EOF'
 #!/bin/sh
