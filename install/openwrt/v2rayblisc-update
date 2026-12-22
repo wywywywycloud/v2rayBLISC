@@ -79,7 +79,10 @@ packages() {
         else
             file=${name}_${ver}_${target}.ipk
         fi
-        wget -q -T 60 -O "$dir/$file" "$base/$file" || fail network
+        if ! wget -q -T 60 -O "$dir/$file" "$base/$file"; then
+            sleep 1
+            wget -q -T 60 -O "$dir/$file" "$base/$file" || fail network
+        fi
         [ "$(wc -c < "$dir/$file")" -eq "$bytes" ] || fail signature
         if [ "$pm" = apk ]; then
             apk --keys-dir "$dir/keys" verify "$dir/$file" || fail signature
@@ -472,8 +475,15 @@ install_update() {
         } | awk '/^[0-9]+$/ && $1>0 && $1<=65535 && !seen[$1]++ {printf "%s%d", sep,$1; sep=", "}' > "$txn/ports"
         [ -s "$txn/ports" ] || fail deferred
     fi
-    wget -T 5 -qO "$run/version" "http://$address/api/version" || fail deferred
-    [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ] && touch "$txn/accounts"
+    # A cold /api/version starts another core process while the old core is still live.
+    wget -T 5 -qO "$run/account" "http://$address/api/account" || fail deferred
+    [ "$(jsonfilter -i "$run/account" -e '@.code')" = SUCCESS ] || fail deferred
+    [ "$(jsonfilter -i "$run/account" -t '@.data.hasAnyAccounts')" = boolean ] || fail deferred
+    case "$(jsonfilter -i "$run/account" -e '@.data.hasAnyAccounts')" in
+        true) touch "$txn/accounts" ;;
+        false) ;;
+        *) fail deferred ;;
+    esac
     # The archive transfer and connectivity probes can take time.
     check_flash 0
     if [ -f "$txn/deferred-url" ]; then check_projected "$(download_kb)"; fi
