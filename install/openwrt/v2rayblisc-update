@@ -477,6 +477,8 @@ install_update() {
     fi
     # A cold /api/version starts another core process while the old core is still live.
     wget -T 5 -qO "$run/account" "http://$address/api/account" || fail deferred
+    [ "$(jsonfilter -i "$run/account" -e '@.code')" = SUCCESS ] || fail deferred
+    [ "$(jsonfilter -i "$run/account" -t '@.data.hasAnyAccounts')" = boolean ] || fail deferred
     case "$(jsonfilter -i "$run/account" -e '@.data.hasAnyAccounts')" in
         true) touch "$txn/accounts" ;;
         false) ;;
