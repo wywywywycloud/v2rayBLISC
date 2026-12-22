@@ -11,6 +11,20 @@ import (
 // instead must not escape when the listener or the policy route disappears.
 // Keep this table independent of the core's setup and teardown transactions.
 func SetForwardKillSwitch(enabled bool, groups configure.TproxyWhiteIpGroups) error {
+	return setForwardGuard("v2raya_guard", enabled, groups)
+}
+
+// Keep the short-lived reload guard separate from the user's Kill Switch.
+// A failed start must leave it in place through a rollback or a retry.
+func SetReloadGuard(enabled bool) error {
+	var groups configure.TproxyWhiteIpGroups
+	if enabled {
+		groups = configure.GetTproxyWhiteIpGroups()
+	}
+	return setForwardGuard("v2raya_reload", enabled, groups)
+}
+
+func setForwardGuard(table string, enabled bool, groups configure.TproxyWhiteIpGroups) error {
 	var v4, v6 []string
 	if enabled {
 		if !IsNft() {
@@ -22,17 +36,17 @@ func SetForwardKillSwitch(enabled bool, groups configure.TproxyWhiteIpGroups) er
 			return err
 		}
 	}
-	return executeCommandWithInput("nft", []string{"-f", "-"}, forwardRules(enabled, v4, v6))
+	return executeCommandWithInput("nft", []string{"-f", "-"}, forwardRules(table, enabled, v4, v6))
 }
 
-func forwardRules(enabled bool, v4, v6 []string) string {
+func forwardRules(table string, enabled bool, v4, v6 []string) string {
 	// One atomic batch, including when the table does not yet exist.
-	const reset = "add table inet v2raya_guard\ndelete table inet v2raya_guard\n"
+	reset := fmt.Sprintf("add table inet %[1]s\ndelete table inet %[1]s\n", table)
 	if !enabled {
 		return reset
 	}
 	var b strings.Builder
-	b.WriteString(reset + "table inet v2raya_guard {\n")
+	b.WriteString(reset + "table inet " + table + " {\n")
 	for _, set := range []struct {
 		name, typ string
 		ips       []string
