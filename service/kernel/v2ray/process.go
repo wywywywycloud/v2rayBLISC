@@ -377,26 +377,19 @@ func getConnectedServerObjs() ([]serverObj.ServerObj, []serverInfo, error) {
 	return serverObjs, serverInfos, nil
 }
 
-// applySelection keeps, for a group whose setting selects one member, only
-// that member; a selection matching no member leaves the group balanced.
+// A failed pin match must not authorize the other members of the group.
 func applySelection(serverInfos []serverInfo, selectedOf func(outbound string) string) []serverInfo {
 	selected := make(map[string]string)
-	matched := make(map[string]bool)
-	for _, info := range serverInfos {
-		if _, ok := selected[info.OutboundName]; !ok {
-			selected[info.OutboundName] = selectedOf(info.OutboundName)
-		}
-		link := selected[info.OutboundName]
-		if link != "" && info.Info.ExportToURL() == link {
-			matched[info.OutboundName] = true
-		}
-	}
 	kept := serverInfos[:0]
 	for _, info := range serverInfos {
-		if matched[info.OutboundName] && info.Info.ExportToURL() != selected[info.OutboundName] {
-			continue
+		link, ok := selected[info.OutboundName]
+		if !ok {
+			link = selectedOf(info.OutboundName)
+			selected[info.OutboundName] = link
 		}
-		kept = append(kept, info)
+		if link == "" || info.Info.ExportToURL() == link {
+			kept = append(kept, info)
+		}
 	}
 	return kept
 }
@@ -407,7 +400,7 @@ func NewTemplateFromConnectedServers(setting *configure.Setting) (tmpl *Template
 	if err != nil {
 		return nil, err
 	}
-	if len(serverObjs) == 0 && !configure.HasAutomaticGroup() {
+	if len(serverObjs) == 0 && !configure.HasRequiredRoute() {
 		return nil, NoConnectedServerErr
 	}
 	var pluginPorts map[int]int

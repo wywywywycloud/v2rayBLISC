@@ -129,6 +129,7 @@ export default {
     nodeLatency: "Latência dos nós",
     moreMembers: "Mais 1 | Mais {n}",
     inUse: "Nó em uso",
+    missingPin: "Nó fixado indisponível",
     pinned: "Fixado",
     balanced: "Automático (1 membro) | Automático ({n} membros)",
     switchNode: "Trocar",

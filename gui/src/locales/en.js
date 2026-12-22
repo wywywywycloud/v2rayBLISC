@@ -129,6 +129,7 @@ export default {
     nodeLatency: "Node latency",
     moreMembers: "1 more | {n} more",
     inUse: "Node in use",
+    missingPin: "Pinned node unavailable",
     pinned: "Pinned",
     balanced: "Auto (1 member) | Auto ({n} members)",
     switchNode: "Switch",

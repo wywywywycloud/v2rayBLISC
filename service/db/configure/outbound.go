@@ -19,10 +19,21 @@ type OutboundSetting struct {
 	ProbeInterval string          `json:"probeInterval"`
 	Type          ObservatoryType `json:"type"`
 	// Selected is the share link of the member the group routes through
-	// alone; empty means every member, balanced by the observatory. A link
-	// that matches no member is ignored, so a removed or renamed node
-	// falls back to balancing instead of breaking the group.
+	// alone. Only an explicit empty selection enables balancing. A vanished
+	// pin blocks the group until it returns or the user changes selection.
 	Selected string `json:"selected,omitempty"`
+}
+
+// Keep an explicit route even when a group currently has no usable member.
+func (s OutboundSetting) NeedsRoute() bool { return s.AutoAdd || s.Selected != "" }
+
+func HasRequiredRoute() bool {
+	for _, name := range GetOutbounds() {
+		if GetOutboundSetting(name).NeedsRoute() {
+			return true
+		}
+	}
+	return false
 }
 
 func HasAutomaticGroup() bool {

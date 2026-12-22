@@ -397,6 +397,20 @@ func sameSubscriptionNodes(old []configure.ServerRaw, nodes []serverObj.ServerOb
 	return true
 }
 
+// Only reload a pinned group when the selected node appears or disappears.
+// Changes to other candidates do not affect its live route.
+func automaticRouteChanged(pin string, before, after []configure.ServerRaw) bool {
+	if pin != "" {
+		matches := func(s configure.ServerRaw) bool {
+			return s.ServerObj != nil && s.ServerObj.ExportToURL() == pin
+		}
+		return slices.ContainsFunc(before, matches) != slices.ContainsFunc(after, matches)
+	}
+	return !slices.EqualFunc(before, after, func(a, b configure.ServerRaw) bool {
+		return a.ServerObj != nil && b.ServerObj != nil && a.ServerObj.ExportToURL() == b.ServerObj.ExportToURL()
+	})
+}
+
 func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []serverObj.ServerObj, meta subscriptionMetadata, disconnect bool) error {
 	next := *old
 	next.Status, next.Info = string(touch.NewUpdateStatus()), meta.info
@@ -465,13 +479,12 @@ func storeSubscriptionUpdate(index int, old *configure.SubscriptionRaw, nodes []
 		}
 		updated.Add(copy)
 	}
-	if configure.HasAutomaticGroup() {
-		affected = affected || !slices.EqualFunc(old.Servers, next.Servers, func(a, b configure.ServerRaw) bool {
-			if a.ServerObj == nil || b.ServerObj == nil {
-				return a.ServerObj == nil && b.ServerObj == nil
-			}
-			return a.ServerObj.ExportToURL() == b.ServerObj.ExportToURL()
-		})
+	for _, name := range configure.GetOutbounds() {
+		group := configure.GetOutboundSetting(name)
+		if group.AutoAdd && automaticRouteChanged(group.Selected, old.Servers, next.Servers) {
+			affected = true
+			break
+		}
 	}
 	if !affected {
 		return configure.SetSubscriptionAndConnects(index, &next, updated)

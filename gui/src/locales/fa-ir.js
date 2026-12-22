@@ -128,6 +128,7 @@ export default {
     nodeLatency: "تأخیر گره‌ها",
     moreMembers: "{n} مورد دیگر",
     inUse: "گره در حال استفاده",
+    missingPin: "گره سنجاق‌شده در دسترس نیست",
     pinned: "ثابت",
     balanced: "خودکار ({n} عضو)",
     switchNode: "تغییر",

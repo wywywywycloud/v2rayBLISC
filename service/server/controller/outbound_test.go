@@ -15,6 +15,11 @@ import (
 func TestPutOutboundStrategySettings(t *testing.T) {
 	previous := configure.GetOutboundSetting("proxy")
 	t.Cleanup(func() { _ = configure.SetOutboundSetting("proxy", previous) })
+	pinned := previous
+	pinned.Selected = "socks5://127.0.0.1:1080#pinned"
+	if err := configure.SetOutboundSetting("proxy", pinned); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, strategy, url, interval string
 		valid                         bool
@@ -53,6 +58,7 @@ func TestPutOutboundStrategySettings(t *testing.T) {
 			wantCode, wantSetting := common.Code(common.FAIL), before
 			if tc.valid {
 				wantCode, wantSetting = common.SUCCESS, setting
+				wantSetting.Selected = pinned.Selected
 			}
 			if response.Code != wantCode {
 				t.Fatalf("unexpected response: %s", recorder.Body.String())

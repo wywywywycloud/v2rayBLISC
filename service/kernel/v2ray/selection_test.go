@@ -7,7 +7,7 @@ func TestApplySelection(t *testing.T) {
 		socksInfo("proxy", "a"),
 		socksInfo("proxy", "b"),
 		socksInfo("other", "c"),
-		socksInfo("other", "d"),
+		socksInfo("other", "d"), socksInfo("auto", "e"),
 	}
 	selected := map[string]string{
 		"proxy": infos[1].Info.ExportToURL(),
@@ -18,9 +18,8 @@ func TestApplySelection(t *testing.T) {
 	for _, info := range kept {
 		names = append(names, info.Info.GetName())
 	}
-	// proxy keeps its selected member alone; other's selection matches no
-	// member, so the group stays balanced
-	want := []string{"b", "c", "d"}
+	// No fallback to c or d when the pin is gone. Unpinned groups are unaffected.
+	want := []string{"b", "e"}
 	if len(names) != len(want) {
 		t.Fatalf("kept %v, want %v", names, want)
 	}

@@ -124,6 +124,7 @@ export default {
     nodeLatency: "节点延迟",
     moreMembers: "其他 {n} 个",
     inUse: "当前节点",
+    missingPin: "指定的节点不可用",
     pinned: "已指定",
     balanced: "自动（{n} 个成员）",
     switchNode: "选择节点",

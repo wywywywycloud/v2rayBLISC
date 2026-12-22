@@ -282,6 +282,16 @@ describe("dashboard", () => {
     expect(useAppStore().outboundName).toBe("work");
     expect(wrapper.get(".dashboard-connection").text()).toContain("Subscribed");
   });
+  test("does not present a missing pin as automatic selection", async () => {
+    const data = response();
+    data.touch.missingPins = ["proxy"];
+    vi.mocked(getTouch).mockResolvedValue(data);
+    wrapper = mountWithApp(DashboardView);
+    await flushPromises();
+    expect(wrapper.get(".dashboard-node-name").text()).toContain(
+      "Pinned node unavailable",
+    );
+  });
   test("prefers a pinned member, then the best alive probe, then a single member", async () => {
     const data = response();
     data.touch.servers.push(

@@ -123,7 +123,11 @@ export function useDashboard() {
         ];
       }),
   );
+  const missingPin = computed(
+    () => touch.value?.missingPins?.includes(store.outboundName) ?? false,
+  );
   const nodeInUse = computed(() => {
+    if (missingPin.value) return undefined;
     const pinned = members.value.find((member) => member.which.selected);
     if (pinned) return pinned;
     let best: DashboardMember | undefined;
@@ -482,6 +486,7 @@ export function useDashboard() {
     busy,
     error,
     members,
+    missingPin,
     nodeInUse,
     editPorts,
     editRoutingA,

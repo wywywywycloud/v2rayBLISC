@@ -110,6 +110,22 @@ func TestSubscriptionDownloadFailuresPreserveState(t *testing.T) {
 	}
 }
 
+func TestAutomaticRouteChanged(t *testing.T) {
+	a := configure.ServerRaw{ServerObj: namedTestServer(t, 10001, "same")}
+	b := configure.ServerRaw{ServerObj: namedTestServer(t, 10002, "same")}
+	pin := a.ServerObj.ExportToURL()
+	before := []configure.ServerRaw{a}
+	more := []configure.ServerRaw{b, a}
+	replaced := []configure.ServerRaw{b}
+	if automaticRouteChanged(pin, before, more) || automaticRouteChanged(pin, nil, replaced) {
+		t.Error("an unselected candidate triggered a reload")
+	}
+	if !automaticRouteChanged(pin, before, replaced) || !automaticRouteChanged(pin, replaced, more) ||
+		!automaticRouteChanged("", before, more) {
+		t.Error("did not apply a pin or group change")
+	}
+}
+
 func TestReorderedSubscriptionKeepsNodeIDsAndRefreshesMetadata(t *testing.T) {
 	sub := resetSubscription(t)
 	a, b := sub.Servers[0].ServerObj, testServer(t, 10002)

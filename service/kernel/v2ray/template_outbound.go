@@ -338,9 +338,9 @@ func (t *Template) resolveOutbounds(
 	for _, v := range outbounds {
 		t.Outbounds = append(t.Outbounds, v.outbound)
 	}
-	// An empty catalog must not make an automatic group fall through to direct.
+	// An empty catalog or a missing pin must not fall through to direct.
 	for _, name := range configure.GetOutbounds() {
-		if configure.GetOutboundSetting(name).AutoAdd && len(serverData.OutboundName2ServerObjs[name]) == 0 {
+		if configure.GetOutboundSetting(name).NeedsRoute() && len(serverData.OutboundName2ServerObjs[name]) == 0 {
 			blocked := coreObj.OutboundObject{Tag: name, Protocol: "blackhole"}
 			if name == configure.DefaultOutboundName {
 				t.Outbounds = append([]coreObj.OutboundObject{blocked}, t.Outbounds...)
