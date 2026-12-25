@@ -19,8 +19,15 @@ case "$arch" in
     name="v2rayblisc-$version-$arch.apk" ;;
   *) echo "Unsupported OpenWrt architecture: $arch" >&2; exit 1 ;;
 esac
-if [[ $mode == --squashfs && $GOARCH != arm64 ]]; then
-  echo "--squashfs requires an ARM64 target" >&2
+if [[ $mode == --squashfs ]]; then
+  # Older workers accept only three fields. A misplaced image index must
+  # fail their version check before they stop the service or replace files.
+  [[ $GOARCH == arm64 && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+\.1-r[0-9]+$ ]] || {
+    echo "--squashfs requires ARM64 and an image version YYYY.MM.DD.1-rN" >&2
+    exit 1
+  }
+elif [[ $mode == --feed && ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]]; then
+  echo "--feed requires a version YYYY.MM.DD-rN" >&2
   exit 1
 fi
 export GOOS=linux

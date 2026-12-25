@@ -3,7 +3,7 @@
 set -euo pipefail
 dir=${1:?feed directory for one architecture}
 version=${2:?package version}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$ ]]
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.1)?-r[0-9]+$ ]]
 cd "$dir"
 case "$3" in
     apk) files=(packages.adb "v2rayblisc-$version.apk" "luci-app-v2rayblisc-$version.apk") ;;

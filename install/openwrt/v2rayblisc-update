@@ -79,8 +79,10 @@ index() {
               delete a }
         ' "$dir/Packages" > "$dir/meta"
     fi
-    awk -v arch="$arch" '
-        NF!=6 || $2 !~ /^[0-9]+[.][0-9]+[.][0-9]+-r[0-9]+$/ || $4 !~ /^[0-9]+$/ || $5 !~ /^[0-9]+$/ || !$4 || !$5 || length($6)!=64 || $6 !~ /^[a-f0-9]+$/ {exit 1}
+    awk -v arch="$arch" -v base="$base" '
+        BEGIN { image = (base ~ /\/squashfs(\/|$)/) }
+        $2 !~ /^[0-9]+[.][0-9]+[.][0-9]+([.]1)?-r[0-9]+$/ || image != (split($2,v,/[.]/)==4) {exit 1}
+        NF!=6 || $4 !~ /^[0-9]+$/ || $5 !~ /^[0-9]+$/ || !$4 || !$5 || length($6)!=64 || $6 !~ /^[a-f0-9]+$/ {exit 1}
         $1=="v2rayblisc" && $3==arch {main=$2}
         $1=="luci-app-v2rayblisc" && ($3=="all" || $3=="noarch") {ui=$2}
         END {if (NR!=2 || !main || main!=ui) exit 1}
@@ -421,7 +423,7 @@ healthy() {
         if wget -T 3 -qO "$run/version" "http://$address/api/version" &&
             [ "$(jsonfilter -i "$run/version" -e '@.code')" = SUCCESS ] &&
             [ "$(jsonfilter -i "$run/version" -e '@.data.coreVersionValid')" = true ] &&
-            [ "$(jsonfilter -i "$run/version" -e '@.data.version' | cut -d. -f1-3)" = "$1" ] &&
+            [ "$(jsonfilter -i "$run/version" -e '@.data.version' | sed 's/\(-r[0-9][0-9]*\)\..*$/\1/')" = "$1" ] &&
             [ -s /etc/v2raya/v2raya.db ] &&
             { [ ! -e "$txn/accounts" ] || [ "$(jsonfilter -i "$run/version" -e '@.data.hasAccounts')" = true ]; } &&
             { [ ! -e "$txn/guarded" ] || persistent_guard; } && \
@@ -482,8 +484,9 @@ rollback() {
     stop_app || return 1
     rm -f "$run/start"
     if [ -f "$txn/ready" ]; then
-        [ "$1" = space ] || cp "$txn/target" "$state/blocked" || return 1
         apply_pair "$old" restore || return 1
+        # A full overlay must not prevent recovery just to record a failed version.
+        [ "$1" = space ] || cp "$txn/target" "$state/blocked" || logger -t v2rayblisc-update "could not record rejected version"
         stop_app || return 1
         if [ -d "$txn/data" ]; then
             if [ -e /etc/v2raya ]; then

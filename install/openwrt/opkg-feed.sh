@@ -30,6 +30,7 @@ version=$(sed -n 's/^  version: //p' "$stage/metadata")
 test -x "$root/usr/bin/v2raya"
 test -x "$root/usr/bin/v2raya_core"
 if [[ -f $root/usr/lib/v2rayblisc/programs.squashfs ]]; then
+    [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+\.1-r[0-9]+$ ]] || { echo "Missing image version marker" >&2; exit 1; }
     out=$out/squashfs
 elif [[ $arch = aarch64_* && ! -f $root/usr/lib/v2rayblisc/probe.squashfs ]]; then
     # Standalone and older signed APKs may contain raw or UPX-packed ELFs.

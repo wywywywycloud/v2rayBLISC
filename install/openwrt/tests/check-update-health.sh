@@ -15,7 +15,7 @@ jsonfilter() {
     case "$4" in
         @.code) echo SUCCESS ;;
         @.data.coreVersionValid) echo true ;;
-        @.data.version) echo 1.0.0-r1.test ;;
+        @.data.version) echo "${version:-1.0.0-r1}.test" ;;
         *) return 1 ;;
     esac
 }
@@ -50,7 +50,7 @@ probe_proxy() {
 check() {
     scenario=$1 panel_pid=11 core_pid=$2 requests=0 probes=0
     result=failed
-    if healthy 1.0.0-r1 "$3"; then result=ok; fi
+    if healthy "${version:-1.0.0-r1}" "$3"; then result=ok; fi
     [ "$result/$requests/$probes" = "$4" ] || {
         echo "$1 ($3): expected $4, got $result/$requests/$probes" >&2
         exit 1
@@ -71,6 +71,7 @@ check stopped '' restored ok/3/0
 check unexpected_core 21 restored failed/90/0
 touch "$txn/core"
 check running 21 success ok/3/0
+version=2026.12.25.1-r22 check image 21 success ok/3/0
 check missing_panel 21 success failed/30/0
 check missing_core '' success failed/30/0
 check slow 21 success failed/30/0
