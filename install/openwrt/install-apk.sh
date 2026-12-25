@@ -9,12 +9,7 @@ esac
 # apk --print-arch reports "aarch64" even on target-specific OpenWrt builds.
 arch=$DISTRIB_ARCH
 case "$arch" in
-  x86_64) ;;
-  aarch64_generic|aarch64_cortex-a53|aarch64_cortex-a72|aarch64_cortex-a76)
-    if ! grep -qw squashfs /proc/filesystems || [ ! -b /dev/loop0 ] || ! command -v flock >/dev/null; then
-      echo "Для сборки ARM64 требуются SquashFS с XZ, loop и flock. Проверьте прошивку." >&2
-      exit 1
-    fi ;;
+  x86_64|aarch64_generic|aarch64_cortex-a53|aarch64_cortex-a72|aarch64_cortex-a76) ;;
   *) echo "В фиде нет сборки для $arch." >&2; exit 1 ;;
 esac
 feed=https://raw.githubusercontent.com/wywywywycloud/v2rayBLISC/opkg-feed/25.12

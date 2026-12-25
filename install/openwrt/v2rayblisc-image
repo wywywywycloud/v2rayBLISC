@@ -12,6 +12,10 @@ esac
 
 exec 9>"$dir.lock"
 flock -x 9
+# Match the init script. A CLI call must not remount the old image mid-upgrade.
+if [ "$program" != v2rayblisc-image ] && [ -e /etc/v2rayblisc-update/transaction/pending ] && [ ! -e /var/run/v2rayblisc-update/start ]; then
+    exit 1
+fi
 if grep -qs "^/dev/loop[0-9]* $dir squashfs " /proc/mounts; then
     if [ "$program" = v2rayblisc-image ]; then
         # procd can still be waiting for the old process to exit.
@@ -22,5 +26,4 @@ else
     mkdir -p "$dir"
     mount -t squashfs -o ro,loop,nodev,nosuid "$image" "$dir"
 fi
-exec 9>&-
-exec "$dir/$program" "$@"
+exec "$dir/$program" "$@" 9>&-

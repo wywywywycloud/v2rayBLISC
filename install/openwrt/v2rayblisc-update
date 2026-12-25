@@ -20,6 +20,22 @@ case "$DISTRIB_RELEASE" in
     *) exit 1 ;;
 esac
 
+# Only a worker shipped with the bridge can opt into the new layout. Always
+# download rollback files from the channel of the installed package.
+select_feed() {
+    local lib=/usr/lib/v2rayblisc dir=$run/probe
+    archive_url=$url/archive
+    if [ -f "$lib/programs.squashfs" ]; then
+        url=$url/squashfs
+        archive_url=$url/archive
+    elif [ -f "$lib/probe.squashfs" ]; then
+        mkdir -p "$dir"
+        mount -t squashfs -o ro,loop,nodev,nosuid "$lib/probe.squashfs" "$dir" || return 0
+        if cat "$dir/LICENSE" >/dev/null; then url=$url/squashfs; fi
+        umount "$dir" || fail incompatible
+    fi
+}
+
 status() {
     echo "$1" > "$run/status"
     logger -t v2rayblisc-update "$1"
@@ -106,27 +122,36 @@ verify_pair() {
 }
 
 apply_pair() {
-    local dir="$1" mode="$2"
+    local dir="$1" mode="$2" mountpoint file
     verify_pair "$dir" || return 1
     if [ "$mode" = install ]; then
         # Until both pairs are intact, recovery can restart the existing files.
         verify_pair "$old" || fail signature
         check_flash 0
-        touch "$txn/ready" || return 1
-        sync
     fi
-    if [ "$mode" != test ] && [ -x /usr/libexec/v2rayblisc-image ]; then
-        /usr/libexec/v2rayblisc-image unmount || return 1
-    fi
-    if [ "$mode" != test ] && [ -f "$txn/reclaim" ]; then
-        # Both binaries are now replaceable from the signed archive on flash.
-        rm -f /usr/bin/v2raya /usr/bin/v2raya_core || return 1
-        if [ -f /overlay/upper/usr/lib/v2rayblisc/programs.squashfs ]; then
-            rm -f /usr/lib/v2rayblisc/programs.squashfs || return 1
+    if [ "$mode" != test ]; then
+        # Drain a CLI mount started before pending. A partial install may have
+        # left no working launcher, so recovery must be able to detach it here.
+        mountpoint=$(readlink -f /var/run)/v2rayblisc-image
+        (
+            flock -x 8 || exit 1
+            if grep -qs "^/dev/loop[0-9]* $mountpoint squashfs " /proc/mounts; then
+                umount -l "$mountpoint"
+            fi
+        ) 8>"$mountpoint.lock" || return 1
+        if [ "$mode" = install ]; then
+            touch "$txn/ready" || return 1
+            sync
         fi
-        sync
-        # Compression can make the actual saving smaller. Never gate recovery on it.
-        [ "$mode" = restore ] || [ "$(free_kb "$state")" -gt "$(cat "$txn/reclaim")" ] || fail space
+        # A failed upgrade from /rom may have filled the overlay even if the
+        # original preflight needed no reclaim. Leave lower files alone.
+        if [ "$mode" = restore ] || [ -f "$txn/reclaim" ]; then
+            for file in /usr/bin/v2raya /usr/bin/v2raya_core /usr/lib/v2rayblisc/programs.squashfs; do
+                [ ! -f "/overlay/upper$file" ] || rm -f "$file" || return 1
+            done
+            sync
+            [ "$mode" = restore ] || [ "$(free_kb "$state")" -gt "$(cat "$txn/reclaim")" ] || fail space
+        fi
     fi
     if [ "$pm" = apk ]; then
         set -- --no-network --repositories-file /dev/null add
@@ -156,11 +181,23 @@ can_install() {
     [ "$install_mode" = once ] || [ "$(cat "$state/enabled" 2>/dev/null || :)" = 1 ]
 }
 
+# Latency probes and version checks also run v2raya_core.
+main_core() {
+    local pid
+    for pid in $(pidof v2raya_core); do
+        if tr '\000' '\n' 2>/dev/null < "/proc/$pid/cmdline" | grep -Fxq -- '--config=/etc/v2raya/config.json'; then
+            echo "$pid"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Anonymous RSS is only an estimate. File-backed pages may already count
 # towards MemAvailable. Never authorize a download on the estimate alone.
 reclaimable() {
     local pid
-    for pid in $(pidof v2raya v2raya_core); do
+    for pid in $(pidof v2raya) $(main_core); do
         awk '/^RssAnon:/ {print $2}' "/proc/$pid/status" 2>/dev/null || :
     done | awk '{s+=$1} END {print s+0}'
 }
@@ -222,6 +259,7 @@ prepare() {
     echo 0 > "$run/available"
     current=$(installed v2rayblisc)
     [ -n "$current" ] && [ "$current" = "$(installed luci-app-v2rayblisc)" ] || fail incompatible
+    select_feed
     index "$next" "$url"
     remote=$(awk 'NR==1 {print $2}' "$next/meta")
     echo "$remote" > "$run/remote"
@@ -233,7 +271,7 @@ prepare() {
     echo 1 > "$run/available"
     if [ "$(cat "$state/blocked" 2>/dev/null || :)" = "$remote" ]; then status blocked; exit 0; fi
     can_install || { status available; exit 0; }
-    index "$old" "$url/archive/$current"
+    index "$old" "$archive_url/$current"
     [ "$(awk 'NR==1 {print $2}' "$old/meta")" = "$current" ] || fail incompatible
     archive=$(awk '{s+=$4} END {print int(s/1024)}' "$old/meta")
     check_flash "$archive"
@@ -247,7 +285,7 @@ prepare() {
         touch "$txn/guarded"
     fi
     status download
-    packages "$old" "$url/archive/$current"
+    packages "$old" "$archive_url/$current"
     if [ "$(memory)" -gt "$((tmp+24576))" ]; then
         stage_next "$url"
     else
@@ -357,23 +395,28 @@ probe_proxy() {
     return 1
 }
 
+api_address() {
+    local address
+    address=$(uci -q get v2raya.config.address || echo 0.0.0.0:2017)
+    case "$address" in 0.0.0.0:*|:*) echo "127.0.0.1:${address##*:}" ;; *) echo "$address" ;; esac
+}
+
 app_pids() {
-    local service core=
+    local service core
     service=$(pidof v2raya) || return 1
-    if [ -e "$txn/core" ]; then
-        core=$(pidof v2raya_core) || return 1
+    if core=$(main_core); then
+        [ -e "$txn/core" ] || return 1
     else
-        ! pidof v2raya_core >/dev/null || return 1
+        [ ! -e "$txn/core" ] || return 1
     fi
     echo "$service:$core"
 }
 
 healthy() {
-    local address previous= current stable=0 i checks=30
-    # Give the known-good release longer to rebuild routing tables on a slow router.
-    [ "$2" != restored ] || checks=90
-    address=$(uci -q get v2raya.config.address || echo 0.0.0.0:2017)
-    case "$address" in 0.0.0.0:*|:*) address=127.0.0.1:${address##*:} ;; esac
+    local address previous= current stable=0 i checks=30 delays=2
+    # On recovery after reboot the router may still be bringing up the WAN.
+    if [ "$2" = restored ]; then checks=90; delays="2 4 8 16"; fi
+    address=$(api_address)
     for i in $(seq 1 "$checks"); do
         if wget -T 3 -qO "$run/version" "http://$address/api/version" &&
             [ "$(jsonfilter -i "$run/version" -e '@.code')" = SUCCESS ] &&
@@ -395,12 +438,15 @@ healthy() {
         sleep 1
     done
     [ "$stable" -eq 3 ] || return 1
-    if [ -e "$txn/probe" ] && ! probe_proxy; then
-        sleep 2
-        probe_proxy || return 1
-    fi
-    # Either process might have restarted during the connectivity check.
-    [ "$(app_pids)" = "$current" ]
+    [ -e "$txn/probe" ] || return 0
+    for i in 0 $delays; do
+        sleep "$i"
+        if probe_proxy; then
+            [ "$(app_pids)" = "$current" ]
+            return
+        fi
+    done
+    return 1
 }
 
 start_app() {
@@ -411,6 +457,7 @@ start_app() {
     /etc/init.d/v2raya restart || return 1
     status health
     healthy "$1" "$2" || return 1
+    finish "$2"
 }
 
 finish() {
@@ -445,8 +492,7 @@ rollback() {
             mv "$txn/data" /etc/v2raya || return 1
         fi
     fi
-    start_app "$(cat "$txn/current")" restored || return 1
-    finish restored
+    start_app "$(cat "$txn/current")" restored
 }
 
 recover() {
@@ -471,7 +517,7 @@ install_update() {
     [ -f /etc/v2raya/v2raya.db ] && [ ! -L /etc/v2raya ] || fail deferred
     cp -p /etc/config/v2raya "$txn/config"
     /etc/init.d/v2raya enabled && touch "$txn/enabled"
-    if pidof v2raya_core >/dev/null; then
+    if main_core >/dev/null; then
         touch "$txn/core"
         if probe_proxy; then touch "$txn/probe"; fi
     fi
@@ -480,8 +526,7 @@ install_update() {
         persistent_guard && no_offload || fail deferred
     fi
     nft list table inet v2raya >/dev/null 2>&1 && touch "$txn/transparent"
-    address=$(uci -q get v2raya.config.address || echo 0.0.0.0:2017)
-    case "$address" in 0.0.0.0:*|:*) address=127.0.0.1:${address##*:} ;; esac
+    address=$(api_address)
     if [ -e "$txn/guarded" ]; then
         [ -d /etc/nftables.d ] && [ ! -e "$rules" ] && fw4 check || fail deferred
         # Persist validated management ports for recovery before network startup.
@@ -542,7 +587,6 @@ EOF
     apply_pair "$next" install
     rm -rf "$next"
     start_app "$(cat "$txn/target")" success
-    finish success
 }
 
 case "$1" in

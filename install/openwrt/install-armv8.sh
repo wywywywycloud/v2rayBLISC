@@ -17,12 +17,6 @@ if [ -z "$arch" ]; then
     opkg print-architecture >&2
     exit 1
 fi
-if [ "$arch" != x86_64 ]; then
-    if ! grep -qw squashfs /proc/filesystems || [ ! -b /dev/loop0 ] || ! command -v flock >/dev/null; then
-        echo "Для сборки ARM64 требуются SquashFS с XZ, loop и flock. Проверьте прошивку." >&2
-        exit 1
-    fi
-fi
 
 feed="https://raw.githubusercontent.com/wywywywycloud/v2rayBLISC/opkg-feed/24.10/$arch"
 key=$(mktemp /tmp/v2rayblisc-key.XXXXXX)

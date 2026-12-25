@@ -68,4 +68,25 @@ reply=false
 reply=true
 . "$tmpdir/snapshot"
 [ -f "$txn/accounts" ]
+# A bridge can upgrade across channels, but must fetch its own rollback pair.
+sed -n '/^select_feed() {/,/^}/p' ../v2rayblisc-update |
+    sed 's|/usr/lib/v2rayblisc|$tmpdir|' > "$tmpdir/feed"
+. "$tmpdir/feed"
+mount() { [ "$supported" = yes ]; }
+umount() { :; }
+check_feed() {
+    url=base
+    select_feed
+    [ "$url $archive_url" = "$1 $2/archive" ]
+}
+check_feed base base
+touch "$tmpdir/probe.squashfs"
+supported=no
+check_feed base base
+supported=yes
+check_feed base base 2>/dev/null
+echo data > "$run/probe/LICENSE"
+check_feed base/squashfs base
+touch "$tmpdir/programs.squashfs"
+check_feed base/squashfs base/squashfs
 echo "Update preflight checks passed"

@@ -29,10 +29,14 @@ version=$(sed -n 's/^  version: //p' "$stage/metadata")
 "$apk" --keys-dir "$APK_KEYS_DIR" extract --destination "$root" "$input"
 test -x "$root/usr/bin/v2raya"
 test -x "$root/usr/bin/v2raya_core"
-if [[ $arch = aarch64_* && ! -f $root/usr/lib/v2rayblisc/programs.squashfs ]]; then
-    # A standalone APK still contains the original ELF files.
-    MKSQUASHFS=${MKSQUASHFS:-$builder/staging_dir/host/bin/mksquashfs4} \
-        bash "$here/pack-arm64.sh" "$root" "$stage"
+if [[ -f $root/usr/lib/v2rayblisc/programs.squashfs ]]; then
+    out=$out/squashfs
+elif [[ $arch = aarch64_* && ! -f $root/usr/lib/v2rayblisc/probe.squashfs ]]; then
+    # Standalone and older signed APKs may contain raw or UPX-packed ELFs.
+    for binary in "$root/usr/bin/v2raya" "$root/usr/bin/v2raya_core"; do
+        upx -t "$binary" >/dev/null 2>&1 || upx --fast "$binary"
+        upx -t "$binary"
+    done
 fi
 mkdir "$root/CONTROL"
 cat > "$root/CONTROL/control" <<EOF

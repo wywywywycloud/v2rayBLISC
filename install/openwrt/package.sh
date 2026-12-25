@@ -6,7 +6,7 @@ set -euo pipefail
 version=${1:?Supply an APK version such as 2026.11.18-r1}
 out=$(realpath -m "${2:-dist}")
 mode=${3:-standalone}
-case "$mode" in standalone|--feed) ;; *) echo "Unknown packaging mode: $mode" >&2; exit 1 ;; esac
+case "$mode" in standalone|--feed|--squashfs) ;; *) echo "Unknown packaging mode: $mode" >&2; exit 1 ;; esac
 src=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$src"
 revision=$(git rev-parse --short=12 HEAD)
@@ -19,6 +19,10 @@ case "$arch" in
     name="v2rayblisc-$version-$arch.apk" ;;
   *) echo "Unsupported OpenWrt architecture: $arch" >&2; exit 1 ;;
 esac
+if [[ $mode == --squashfs && $GOARCH != arm64 ]]; then
+  echo "--squashfs requires an ARM64 target" >&2
+  exit 1
+fi
 export GOOS=linux
 V2RAYA_DISTRIBUTION=blisc-openwrt bash ./build.sh "$version.$revision"
 stage=$(mktemp -d)
@@ -51,13 +55,32 @@ EOF
 apk=$OPENWRT_SDK/staging_dir/host/bin/apk
 depends='!v2raya ca-bundle ip-full kmod-nft-tproxy v2ray-geoip v2ray-geosite'
 targets=("$arch")
-if [[ $mode == --feed ]]; then
+if [[ $mode != standalone ]]; then
   depends+=' luci-app-v2rayblisc'
   if [[ $GOARCH == arm64 ]]; then
     # All four OpenWrt targets run the same ARMv8.0 binaries.
     targets=(aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76)
-    MKSQUASHFS=${MKSQUASHFS:-$OPENWRT_SDK/staging_dir/host/bin/mksquashfs4} \
-      bash install/openwrt/pack-arm64.sh "$root" "$stage"
+    lib=$root/usr/lib/v2rayblisc
+    mkdir -p "$lib"
+    if [[ $mode == --squashfs ]]; then
+      image=programs
+      mv "$root/usr/bin" "$stage/bin"
+      mkdir "$root/usr/bin"
+      install -Dm755 install/openwrt/v2rayblisc-image "$root/usr/libexec/v2rayblisc-image"
+      for binary in v2raya v2raya_core; do
+        LC_ALL=C readelf -h "$stage/bin/$binary" | grep -q 'Machine:.*AArch64'
+        ln -s ../libexec/v2rayblisc-image "$root/usr/bin/$binary"
+      done
+    else
+      # Old workers can only recover the two original files. Keep this channel compatible.
+      upx --fast "$root/usr/bin/"*
+      upx -t "$root/usr/bin/"*
+      image=probe
+      mkdir "$stage/bin"
+      cp LICENSE "$stage/bin/"
+    fi
+    "${MKSQUASHFS:-$OPENWRT_SDK/staging_dir/host/bin/mksquashfs4}" "$stage/bin" "$lib/$image.squashfs" \
+      -noappend -no-progress -all-root -no-xattrs -comp xz -b 256k -Xpreset 9 -Xe -Xlc 0 -Xlp 2 -Xpb 2 -processors 3
   fi
   luci=install/openwrt/luci-app-v2rayblisc
   mkdir "$stage/luci"
@@ -72,8 +95,9 @@ if [[ $mode == --feed ]]; then
 fi
 for target in "${targets[@]}"; do
   dest=$out
-  if [[ $mode == --feed ]]; then
+  if [[ $mode != standalone ]]; then
     dest=$out/$target
+    if [[ $mode == --squashfs ]]; then dest=$dest/squashfs; fi
     mkdir -p "$dest"
     name="v2rayblisc-$version.apk"
     install -m644 "$stage/$luci_pkg" "$dest/$luci_pkg"
@@ -84,7 +108,7 @@ for target in "${targets[@]}"; do
   --info "depends:$depends" \
   --files "$root" --script "post-install:$stage/installed" --script "post-upgrade:$stage/installed" \
   --script "pre-deinstall:$stage/remove" --sign-key "$APK_SIGN_KEY" --output "$dest/$name"
-  if [[ $mode == --feed ]]; then
+  if [[ $mode != standalone ]]; then
     "$apk" --keys-dir "$out" mkndx --sign-key "$APK_SIGN_KEY" --output "$dest/packages.adb" "$dest/$name" "$dest/$luci_pkg"
     bash "$src/install/openwrt/archive-release.sh" "$dest" "$version" apk
   fi

@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 txn=$(mktemp -d)
 trap 'rm -rf "$txn"' EXIT
 run=$txn
-sed -n '/^app_pids() {/,/^}/p; /^healthy() {/,/^}/p' ../v2rayblisc-update |
-    sed 's|/etc/v2raya/v2raya.db|$txn/db|' > "$txn/functions"
+sed -n '/^main_core() {/,/^}/p; /^api_address() {/,/^start_app() {/ { /^start_app() {/!p; }' ../v2rayblisc-update |
+    sed 's|/etc/v2raya/v2raya.db|$txn/db|; s|/proc/|$txn/|' > "$txn/functions"
 . "$txn/functions"
 echo data > "$txn/db"
 uci() { echo 127.0.0.1:2017; }
@@ -22,7 +22,7 @@ jsonfilter() {
 pidof() {
     case "$1" in
         v2raya) [ -n "$panel_pid" ] && echo "$panel_pid" ;;
-        v2raya_core) [ -n "$core_pid" ] && echo "$core_pid" ;;
+        v2raya_core) echo "401 402 403 $core_pid" ;;
         *) return 1 ;;
     esac
 }
@@ -43,6 +43,7 @@ probe_proxy() {
     case "$scenario" in
         probe_failure) return 1 ;;
         probe_retry) [ "$probes" -eq 2 ] ;;
+        wan_late) [ "$probes" -eq 4 ] ;;
         probe_restart) core_pid=23 ;;
     esac
 }
@@ -56,6 +57,14 @@ check() {
     }
 }
 
+# Version, temporary probe and a PID that exited while enumerating.
+mkdir "$txn/401" "$txn/402"
+printf 'v2raya_core\0version\0' > "$txn/401/cmdline"
+printf 'v2raya_core\0run\0--config=/tmp/probe/config.json\0' > "$txn/402/cmdline"
+for pid in $(seq 1 90); do
+    mkdir "$txn/$pid"
+    printf 'v2raya_core\0run\0--config=/etc/v2raya/config.json\0' > "$txn/$pid/cmdline"
+done
 # Each expected value describes the result, API requests and proxy probes.
 check stopped '' success ok/3/0
 check stopped '' restored ok/3/0
@@ -74,5 +83,7 @@ check core_loop 21 restored failed/90/0
 touch "$txn/probe"
 check probe_retry 21 restored ok/3/2
 check probe_failure 21 success failed/3/2
+check probe_failure 21 restored failed/3/5
+check wan_late 21 restored ok/3/4
 check probe_restart 21 restored failed/3/1
 echo "Update health checks passed"

@@ -83,9 +83,23 @@ wget -O /tmp/install-apk.sh https://raw.githubusercontent.com/wywywywycloud/v2ra
 
 После первой установки включите службу, как описано ниже. В LuCI откройте **Сервисы → v2rayBLISC**. Для последующих обновлений выполните `apk update && apk upgrade v2rayblisc`.
 
-Для сборки этих фидов с настроенными `OPENWRT_SDK` и `APK_SIGN_KEY` выполните `OPENWRT_ARCH=x86_64 bash install/openwrt/package.sh VERSION dist/25.12 --feed`, затем повторите с `OPENWRT_ARCH=aarch64_generic`. Вторая команда собирает четыре фида с бинарниками ARMv8.0. Для проверки ELF нужен `readelf`. Образ SquashFS с XZ и блоком 256 КиБ собирает `mksquashfs4` из SDK. Переменная `MKSQUASHFS` позволяет указать путь к другой копии этой утилиты. В каждой папке архитектуры публикуются подписанный `packages.adb` и оба APK.
+С настройками `OPENWRT_SDK` и `APK_SIGN_KEY` выполните `OPENWRT_ARCH=x86_64 bash install/openwrt/package.sh VERSION dist/25.12 --feed`. Для ARM64 нужны UPX, `readelf` и `mksquashfs4` из SDK. Путь к последнему можно задать через `MKSQUASHFS`.
 
-На ARM64 для запуска нужны поддержка SquashFS с XZ в ядре, доступное loop-устройство, `mount -o loop` и `flock`. При первом вызове службы или команды `v2raya --version` под root система монтирует `/usr/lib/v2rayblisc/programs.squashfs` только для чтения. После остановки службы повторный вызов команды снова смонтирует образ. Точка монтирования находится в `/var/run`, сами программы остаются на флеше. Проверить работу на Linux с поддержкой loop можно командой `sudo unshare --mount --propagation private sh install/openwrt/tests/check-program-image.sh`.
+### Переход ARM64 на SquashFS
+
+Старый обновлятор умеет освобождать место только от двух исполняемых файлов. Если ему сразу выдать образ, на откат может не хватить места. Поэтому для всех четырёх архитектур ARMv8.0 есть два подписанных индекса.
+
+```sh
+export OPENWRT_ARCH=aarch64_generic
+bash install/openwrt/package.sh "$BRIDGE_VERSION" dist/25.12 --feed
+bash install/openwrt/package.sh "$IMAGE_VERSION" dist/25.12 --squashfs
+```
+
+В обычном каталоге архитектуры оставьте совместимую сборку UPX. В подкаталоге `squashfs/` разместите сборку со строго более высокой версией. Публикуйте оба индекса вместе, сохраняйте `archive/<версия>` каждого формата в его каталоге. Версии пакетов должны быть уникальны. Не переносите индекс из подкаталога в основной фид.
+
+При следующей проверке встроенный обновлятор монтирует небольшой пробный образ и читает из него файл. Если прошивка поддерживает loop и SquashFS с XZ, обновлятор выберет подкаталог. Иначе он останется на UPX. При переходе архив отката берётся из обычного каталога. После успешного перехода обновления и архивы берутся из `squashfs/`. Вручную переключать источник opkg или apk не требуется.
+
+В сборке с образом служба и CLI запускаются из `/usr/lib/v2rayblisc/programs.squashfs`. Нужны `mount -o loop` и `flock`. Проверка на Linux с поддержкой loop выполняется командой `sudo unshare --mount --propagation private sh install/openwrt/tests/check-program-image.sh`.
 
 ## Запуск и профиль
 
@@ -106,7 +120,7 @@ uci commit v2raya
 
 ## Сборка фида opkg
 
-Чтобы выпустить тот же набор файлов для 24.10.5, сначала соберите подписанный пакет скриптом `package.sh` из этого каталога или возьмите опубликованный APK. В Linux используйте `apk` из SDK 25.12.5 и официальный ImageBuilder 24.10.5 для целевой платформы. Для Cortex-A53 используйте ImageBuilder mediatek/filogic и соберите промежуточный APK с `OPENWRT_ARCH=aarch64_cortex-a53`. Передайте этот APK скрипту `opkg-feed.sh`. APK из ARM64-фида уже содержит образ. При использовании отдельного APK скрипт создаёт образ с помощью `readelf` и `mksquashfs4` из ImageBuilder. Запустите упаковку под root или через fakeroot, чтобы владельцем файлов в архиве был root.
+Используйте `apk` из SDK 25.12 и ImageBuilder 24.10 для целевой платформы. Для ARM64 по очереди передайте `opkg-feed.sh` оба подписанных APK сервиса из фидов выше и один выходной каталог `dist/24.10/<архитектура>`. Скрипт сам поместит пакет с образом в подкаталог `squashfs/`. Программы из фидов не переупаковываются. Запускайте сборку под root или через fakeroot.
 
 ```sh
 export IMAGEBUILDER=/path/to/openwrt-imagebuilder-24.10.5-x86-64.Linux-x86_64

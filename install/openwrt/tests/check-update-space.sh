@@ -69,10 +69,12 @@ reject check_flash 24626
 
 # Run the real package dispatch against disposable files and a recording opkg.
 sed -n '/^verify_pair() {/,/^}/p; /^apply_pair() {/,/^}/p' ../v2rayblisc-update |
-    sed -e 's|/usr/bin/v2raya|"$tmpdir"/v2raya|g' \
-        -e 's|/overlay/upper/usr/lib/v2rayblisc/programs.squashfs|"$tmpdir"/upper|g' \
-        -e 's|/usr/lib/v2rayblisc/programs.squashfs|"$tmpdir"/image|g' \
-        -e 's|/usr/libexec/v2rayblisc-image|"$tmpdir"/helper|g' > "$tmpdir/apply"
+    sed -e 's|/usr/bin/v2raya|/v2raya|g' \
+        -e 's|/usr/lib/v2rayblisc/programs.squashfs|/image|g' \
+        -e 's|/overlay/upper|$tmpdir/upper|g' \
+        -e 's|rm -f "$file"|rm -f "$tmpdir$file"|' \
+        -e 's|/proc/mounts|$tmpdir/mounts|' \
+        -e 's|/var/run|$tmpdir|g' > "$tmpdir/apply"
 . "$tmpdir/apply"
 pm=opkg arch=arch
 opkg() { echo "$*" > "$tmpdir/args"; }
@@ -80,7 +82,8 @@ sync() { :; }
 for dir in "$old" "$next"; do
     (cd "$dir" && echo signed > luci-app.ipk && echo signed > v2rayblisc_v_arch.ipk && sha256sum ./*.*pk > sums)
 done
-touch "$tmpdir/v2raya" "$tmpdir/v2raya_core"
+mkdir "$tmpdir/upper"
+touch "$tmpdir/v2raya" "$tmpdir/v2raya_core" "$tmpdir/upper/v2raya" "$tmpdir/upper/v2raya_core"
 apply_pair "$next" test
 grep -q -- '--noaction --force-space' "$tmpdir/args"
 [ -e "$tmpdir/v2raya" ]
@@ -146,17 +149,24 @@ reject check_flash 0
 image_kb=17500
 check_flash 0
 [ -s "$txn/reclaim" ]
-touch "$tmpdir/image" "$tmpdir/upper"
+touch "$tmpdir/image" "$tmpdir/upper/image"
 apply_pair "$next" test
 [ -e "$tmpdir/image" ]
-printf '#!/bin/sh\nexit 1\n' > "$tmpdir/helper"
-chmod +x "$tmpdir/helper"
+echo "/dev/loop1 $tmpdir/v2rayblisc-image squashfs ro 0 0" > "$tmpdir/mounts"
+umount() { return 1; }
+rm -f "$txn/ready"
+if (apply_pair "$next" install); then exit 1; fi
+[ ! -e "$txn/ready" ]
 if (apply_pair "$old" restore); then exit 1; fi
 [ -e "$tmpdir/image" ]
-printf '#!/bin/sh\ntest "$1" = unmount\n' > "$tmpdir/helper"
+# A failed install over /rom has no reclaim marker and may have lost the helper.
+rm -f "$txn/reclaim" "$tmpdir/upper/v2raya" "$tmpdir/upper/v2raya_core"
+umount() { [ "$1" = -l ] && : > "$tmpdir/mounts"; }
 apply_pair "$old" restore
+[ ! -s "$tmpdir/mounts" ]
 [ ! -e "$tmpdir/image" ]
-rm -f "$tmpdir/upper"
+[ -e "$tmpdir/v2raya_core" ]
+rm -f "$tmpdir/upper/image"
 touch "$tmpdir/image"
 apply_pair "$old" restore
 [ -e "$tmpdir/image" ]
