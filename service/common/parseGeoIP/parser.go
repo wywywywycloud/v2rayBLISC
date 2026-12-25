@@ -1,9 +1,9 @@
 package parseGeoIP
 
 import (
-	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -103,15 +103,12 @@ func parseGeoIP(data []byte, countryCode string) ([]string, []string, error) {
 			}
 
 			for _, c := range geo.Cidr {
-				ip := net.IP(c.Ip)
-				if strings.Contains(ip.String(), ":") {
-					ipv6List = append(ipv6List, fmt.Sprintf("%s/%d", ip.String(), c.Prefix))
-				} else {
-					if strings.Contains(ip.String(), "198.18.0.0") {
-						// 跳过fakeip
-						continue
-					}
-					ipv4List = append(ipv4List, fmt.Sprintf("%s/%d", ip.String(), c.Prefix))
+				ip := net.IP(c.Ip).String()
+				cidr := ip + "/" + strconv.FormatUint(uint64(c.Prefix), 10)
+				if strings.Contains(ip, ":") {
+					ipv6List = append(ipv6List, cidr)
+				} else if !strings.Contains(ip, "198.18.0.0") { // Skip FakeIP.
+					ipv4List = append(ipv4List, cidr)
 				}
 			}
 			return ipv4List, ipv6List, nil
