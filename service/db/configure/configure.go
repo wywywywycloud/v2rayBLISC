@@ -128,7 +128,6 @@ func SetConfigure(cfg *Configure) error {
 	for _, sub := range cfg.Subscriptions {
 		if sub != nil {
 			sub.SendHWID = false
-			sub.HWID = ""
 		}
 	}
 	if cfg.Setting == nil {

@@ -1,8 +1,6 @@
 package service
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"net"
 	"net/http"
@@ -16,12 +14,6 @@ func hwidOrigin(u *url.URL) string {
 		port = "443"
 	}
 	return net.JoinHostPort(strings.ToLower(u.Hostname()), port)
-}
-
-func newSubscriptionHWID() string {
-	var id [16]byte
-	rand.Read(id[:])
-	return hex.EncodeToString(id[:])
 }
 
 func attachSubscriptionHWID(client *http.Client, req *http.Request, id string) {

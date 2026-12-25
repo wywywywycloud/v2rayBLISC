@@ -208,7 +208,7 @@ export default {
     hwidKeep: "Não, manter para as listadas",
     hwidAll: "Enviar HWID a todas as assinaturas atuais e futuras",
     hwidWarning:
-      "O operador da assinatura recebe um identificador aleatório exclusivo desta assinatura e pode associar suas solicitações mesmo após uma mudança de IP. Uma assinatura usada para vigilância pode ajudar a identificar você. Desativar interrompe os envios futuros. O operador pode manter os dados já recebidos.",
+      "Todos os provedores autorizados recebem o mesmo HWID. Eles podem associar solicitações de assinaturas diferentes mesmo que seu IP mude. Desativar o envio não apaga os dados já recebidos.",
     hwidDecline: "Manter desativado",
     hwidAccept: "Entendo os riscos e quero ativar",
     updateMode: "Atualização automática da assinatura",

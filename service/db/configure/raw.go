@@ -20,7 +20,6 @@ type RoutingOffer struct {
 
 type SubscriptionRaw struct {
 	RoutingOffer           *RoutingOffer          `json:"routingOffer,omitempty"`
-	HWID                   string                 `json:"hwid,omitempty"`
 	SendHWID               bool                   `json:"sendHWID"`
 	NodeDns                string                 `json:"nodeDns"`
 	DatabaseID             int64                  `json:"databaseId"`

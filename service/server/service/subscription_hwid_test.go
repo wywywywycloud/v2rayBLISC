@@ -19,8 +19,9 @@ func TestSubscriptionHWIDExceptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, second := configure.GetSubscription(base), configure.GetSubscription(base+1)
-	if first.HWID == "" || second.HWID == "" || first.HWID == second.HWID {
-		t.Fatal("two records with the same URL must get distinct random IDs")
+	id, err := configure.InstallationHWID()
+	if err != nil || len(id) != 32 {
+		t.Fatalf("missing installation HWID: %v", err)
 	}
 	enabled := true
 	edit := touch.Subscription{ID: base + 1, DatabaseID: first.DatabaseID, Address: address, SendHWID: &enabled}
@@ -47,8 +48,8 @@ func TestSubscriptionHWIDExceptions(t *testing.T) {
 	if err := configure.SetSettingWithHWID(setting, map[int64]string{}); err != nil {
 		t.Fatal(err)
 	}
-	if after := configure.GetSubscription(base + 1); after.SendHWID || after.HWID != second.HWID {
-		t.Fatal("revocation must stop sending without changing the identifier")
+	if configure.GetSubscription(base + 1).SendHWID {
+		t.Fatal("revocation must stop sending")
 	}
 	if err := configure.RemoveSubscriptions([]int{base + 1}); err != nil {
 		t.Fatal(err)
@@ -56,8 +57,8 @@ func TestSubscriptionHWIDExceptions(t *testing.T) {
 	if err := configure.AppendSubscriptions([]*configure.SubscriptionRaw{{Address: address}}); err != nil {
 		t.Fatal(err)
 	}
-	if after := configure.GetSubscription(base + 1); after.SendHWID || after.HWID == second.HWID {
-		t.Fatal("re-import reused the old permission or identifier")
+	if after, err := configure.InstallationHWID(); err != nil || after != id || configure.GetSubscription(base+1).SendHWID {
+		t.Fatal("re-import must keep the installation ID without restoring consent")
 	}
 }
 
@@ -75,12 +76,15 @@ func TestSubscriptionHWIDConsentAndRedirect(t *testing.T) {
 		}
 		return res, nil
 	})}
-	id := newSubscriptionHWID()
+	id, err := configure.InstallationHWID()
+	if err != nil {
+		t.Fatal(err)
+	}
 	fetch := func(url string) string {
 		t.Helper()
 		delete(seen, url)
 		// An empty document can fail parsing after its headers have been observed.
-		_, _, _ = resolveSubscriptionWithContext(context.Background(), &configure.SubscriptionRaw{Address: url, HWID: id}, client)
+		_, _, _ = resolveSubscriptionWithContext(context.Background(), &configure.SubscriptionRaw{Address: url}, client)
 		value, ok := seen[url]
 		if !ok {
 			t.Fatalf("missing request to %s", url)
@@ -98,8 +102,8 @@ func TestSubscriptionHWIDConsentAndRedirect(t *testing.T) {
 	if err := configure.SetSetting(&setting); err != nil {
 		t.Fatal(err)
 	}
-	if id == "" || fetch("https://a.test/sub") != id || fetch("https://a.test:443/second") != id {
-		t.Fatal("expected the identifier of this subscription")
+	if id == "" || fetch("https://a.test/sub") != id || fetch("https://b.test/second") != id {
+		t.Fatal("expected the same installation ID across providers")
 	}
 	if fetch("http://a.test/sub") != "" {
 		t.Fatal("sent HWID over HTTP")

@@ -138,7 +138,16 @@ func MigrateSchema(db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("UPDATE subscriptions SET hwid = lower(hex(randomblob(16))) WHERE hwid = ''"); err != nil {
+	// Keep the oldest shared ID on upgrade. The device bucket survives settings imports.
+	if _, err := tx.Exec(`INSERT INTO system_config (key, value)
+		SELECT 'device:hwid', json_quote(COALESCE(
+			(SELECT hwid FROM subscriptions WHERE length(hwid) = 32 AND hwid NOT GLOB '*[^0-9a-fA-F]*'
+			 ORDER BY send_hwid DESC, rowid LIMIT 1), lower(hex(randomblob(16)))))
+		WHERE NOT EXISTS (SELECT 1 FROM system_config WHERE key = 'device:hwid')`); err != nil {
+		return err
+	}
+	// Older releases read the per-subscription column after a rollback.
+	if _, err := tx.Exec(`UPDATE subscriptions SET hwid = ` + installationHWIDSQL + ` WHERE hwid <> ` + installationHWIDSQL); err != nil {
 		return err
 	}
 	if err := migrateSubscriptionUpdatePolicy(tx); err != nil {
@@ -146,6 +155,8 @@ func MigrateSchema(db *sql.DB) error {
 	}
 	return tx.Commit()
 }
+
+const installationHWIDSQL = `(SELECT json_extract(value, '$') FROM system_config WHERE key = 'device:hwid')`
 
 // migrateLegacyOutboundTables copies what the first SQLite migration wrote
 // into outbound_connections and outbound_settings — tables the runtime

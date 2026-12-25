@@ -6,6 +6,12 @@ import (
 	"github.com/v2rayA/v2rayA/db"
 )
 
+func InstallationHWID() (string, error) {
+	var id string
+	err := db.Get("device", "hwid", &id)
+	return id, err
+}
+
 func SubscriptionHWIDGrants() (map[int64]string, error) {
 	rows, err := db.GetDB().Query("SELECT id, address FROM subscriptions WHERE send_hwid")
 	if err != nil {

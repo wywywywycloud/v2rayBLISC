@@ -195,7 +195,7 @@ func trapBOM(fileBytes []byte) []byte {
 	return trimmedBytes
 }
 func ResolveSubscriptionWithClient(source string, client *http.Client) (infos []serverObj.ServerObj, status string, err error) {
-	nodes, meta, err := resolveSubscriptionWithContext(context.Background(), &configure.SubscriptionRaw{Address: source, HWID: newSubscriptionHWID()}, client)
+	nodes, meta, err := resolveSubscriptionWithContext(context.Background(), &configure.SubscriptionRaw{Address: source}, client)
 	return nodes, meta.info, err
 }
 
@@ -264,8 +264,12 @@ func resolveSubscriptionWithContext(ctx context.Context, sub *configure.Subscrip
 		return nil, meta, err
 	}
 	req.Header.Set("User-Agent", fmt.Sprintf("v2rayA/%s WebRequestHelper", conf.Version))
-	if req.URL.Scheme == "https" && sub.HWID != "" && (sub.SendHWID || configure.GetSettingNotNil().SendHWID) {
-		attachSubscriptionHWID(&c, req, sub.HWID)
+	if req.URL.Scheme == "https" && (sub.SendHWID || configure.GetSettingNotNil().SendHWID) {
+		id, err := configure.InstallationHWID()
+		if err != nil {
+			return nil, meta, err
+		}
+		attachSubscriptionHWID(&c, req, id)
 	}
 	res, err := c.Do(req)
 	if err != nil {

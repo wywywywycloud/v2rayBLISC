@@ -233,7 +233,7 @@ func ImportSubscriptionWithOptions(url string, options SubscriptionFetchOptions)
 		var meta subscriptionMetadata
 		shareByDefault := conf.Distribution == "blisc-openwrt" && configure.GetSettingNotNil().SendHWID
 		sendHWID := strings.HasPrefix(strings.ToLower(source), "https://") && (shareByDefault || (options.SendHWID && source == url))
-		sub := &configure.SubscriptionRaw{Address: source, HWID: newSubscriptionHWID(), SendHWID: sendHWID}
+		sub := &configure.SubscriptionRaw{Address: source, SendHWID: sendHWID}
 		infos, meta, err = resolveSubscriptionWithContext(context.Background(), sub, &c)
 		if err != nil {
 			return fmt.Errorf("could not fetch subscription from %s: %w", subscriptionHost(source), err)
