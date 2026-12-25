@@ -29,16 +29,10 @@ version=$(sed -n 's/^  version: //p' "$stage/metadata")
 "$apk" --keys-dir "$APK_KEYS_DIR" extract --destination "$root" "$input"
 test -x "$root/usr/bin/v2raya"
 test -x "$root/usr/bin/v2raya_core"
-if [[ $arch = aarch64_* ]]; then
-    # Leave room on Filogic NAND for both official geodata packages.
-    for binary in "$root/usr/bin/v2raya" "$root/usr/bin/v2raya_core"; do
-        readelf -h "$binary" | grep -q 'Machine:.*AArch64'
-        # The 25.12 feed already contains packed ARM64 binaries.
-        if ! upx -t "$binary" >/dev/null 2>&1; then
-            upx --fast "$binary"
-            upx -t "$binary"
-        fi
-    done
+if [[ $arch = aarch64_* && ! -f $root/usr/lib/v2rayblisc/programs.squashfs ]]; then
+    # A standalone APK still contains the original ELF files.
+    MKSQUASHFS=${MKSQUASHFS:-$builder/staging_dir/host/bin/mksquashfs4} \
+        bash "$here/pack-arm64.sh" "$root" "$stage"
 fi
 mkdir "$root/CONTROL"
 cat > "$root/CONTROL/control" <<EOF

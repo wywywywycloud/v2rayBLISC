@@ -83,7 +83,9 @@ wget -O /tmp/install-apk.sh https://raw.githubusercontent.com/wywywywycloud/v2ra
 
 После первой установки включите службу, как описано ниже. В LuCI откройте **Сервисы → v2rayBLISC**. Для последующих обновлений выполните `apk update && apk upgrade v2rayblisc`.
 
-Для сборки этих фидов с настроенными `OPENWRT_SDK` и `APK_SIGN_KEY` выполните `OPENWRT_ARCH=x86_64 bash install/openwrt/package.sh VERSION dist/25.12 --feed`, затем повторите с `OPENWRT_ARCH=aarch64_generic`. Вторая команда собирает четыре фида с бинарниками ARMv8.0, для сжатия которых нужен UPX. В каждой папке архитектуры публикуются подписанный `packages.adb` и оба APK.
+Для сборки этих фидов с настроенными `OPENWRT_SDK` и `APK_SIGN_KEY` выполните `OPENWRT_ARCH=x86_64 bash install/openwrt/package.sh VERSION dist/25.12 --feed`, затем повторите с `OPENWRT_ARCH=aarch64_generic`. Вторая команда собирает четыре фида с бинарниками ARMv8.0. Для проверки ELF нужен `readelf`. Образ SquashFS с XZ и блоком 256 КиБ собирает `mksquashfs4` из SDK. Переменная `MKSQUASHFS` позволяет указать путь к другой копии этой утилиты. В каждой папке архитектуры публикуются подписанный `packages.adb` и оба APK.
+
+На ARM64 для запуска нужны поддержка SquashFS с XZ в ядре, доступное loop-устройство, `mount -o loop` и `flock`. При первом вызове службы или команды `v2raya --version` под root система монтирует `/usr/lib/v2rayblisc/programs.squashfs` только для чтения. После остановки службы повторный вызов команды снова смонтирует образ. Точка монтирования находится в `/var/run`, сами программы остаются на флеше. Проверить работу на Linux с поддержкой loop можно командой `sudo unshare --mount --propagation private sh install/openwrt/tests/check-program-image.sh`.
 
 ## Запуск и профиль
 
@@ -104,7 +106,7 @@ uci commit v2raya
 
 ## Сборка фида opkg
 
-Чтобы выпустить тот же набор файлов для 24.10.5, сначала соберите подписанный пакет скриптом `package.sh` из этого каталога или возьмите опубликованный APK. В Linux используйте `apk` из SDK 25.12.5 и официальный ImageBuilder 24.10.5 для целевой платформы. Для Cortex-A53 используйте ImageBuilder mediatek/filogic и соберите промежуточный APK с `OPENWRT_ARCH=aarch64_cortex-a53`. Передайте этот APK скрипту `opkg-feed.sh`. Для упаковки ARM нужны также UPX и readelf. На стенде использовался UPX 5.2.1. Запустите упаковку под root или через fakeroot, чтобы владельцем файлов в архиве был root.
+Чтобы выпустить тот же набор файлов для 24.10.5, сначала соберите подписанный пакет скриптом `package.sh` из этого каталога или возьмите опубликованный APK. В Linux используйте `apk` из SDK 25.12.5 и официальный ImageBuilder 24.10.5 для целевой платформы. Для Cortex-A53 используйте ImageBuilder mediatek/filogic и соберите промежуточный APK с `OPENWRT_ARCH=aarch64_cortex-a53`. Передайте этот APK скрипту `opkg-feed.sh`. APK из ARM64-фида уже содержит образ. При использовании отдельного APK скрипт создаёт образ с помощью `readelf` и `mksquashfs4` из ImageBuilder. Запустите упаковку под root или через fakeroot, чтобы владельцем файлов в архиве был root.
 
 ```sh
 export IMAGEBUILDER=/path/to/openwrt-imagebuilder-24.10.5-x86-64.Linux-x86_64

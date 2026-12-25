@@ -31,6 +31,11 @@ append_env_bool() {
 	is_enabled "$1" "$2" && append_env "$2" "true"
 }
 
+service_stopped() {
+	# Older update workers only stop the service before replacing packages.
+	[ ! -x /usr/libexec/v2rayblisc-image ] || /usr/libexec/v2rayblisc-image unmount
+}
+
 start_service() {
 	# Package hooks may try to start the new process before the snapshot is ready.
 	if [ -e /etc/v2rayblisc-update/transaction/pending ] && [ ! -e /var/run/v2rayblisc-update/start ]; then

@@ -36,6 +36,9 @@ for dat in geoip geosite; do ln -s "../v2ray/$dat.dat" "$root/usr/share/v2raya/$
 cat > "$stage/installed" <<'EOF'
 #!/bin/sh
 [ -n "$IPKG_INSTROOT" ] && exit 0
+if [ -x /usr/libexec/v2rayblisc-image ]; then
+    /usr/libexec/v2rayblisc-image unmount || exit 1
+fi
 /etc/init.d/v2raya enable
 [ "$(uci -q get v2raya.config.enabled)" != 1 ] || /etc/init.d/v2raya restart
 EOF
@@ -53,8 +56,8 @@ if [[ $mode == --feed ]]; then
   if [[ $GOARCH == arm64 ]]; then
     # All four OpenWrt targets run the same ARMv8.0 binaries.
     targets=(aarch64_generic aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76)
-    upx --fast "$root/usr/bin/v2raya" "$root/usr/bin/v2raya_core"
-    upx -t "$root/usr/bin/v2raya" "$root/usr/bin/v2raya_core"
+    MKSQUASHFS=${MKSQUASHFS:-$OPENWRT_SDK/staging_dir/host/bin/mksquashfs4} \
+      bash install/openwrt/pack-arm64.sh "$root" "$stage"
   fi
   luci=install/openwrt/luci-app-v2rayblisc
   mkdir "$stage/luci"
