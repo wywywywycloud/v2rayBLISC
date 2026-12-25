@@ -115,9 +115,15 @@ apply_pair() {
         touch "$txn/ready" || return 1
         sync
     fi
+    if [ "$mode" != test ] && [ -x /usr/libexec/v2rayblisc-image ]; then
+        /usr/libexec/v2rayblisc-image unmount || return 1
+    fi
     if [ "$mode" != test ] && [ -f "$txn/reclaim" ]; then
         # Both binaries are now replaceable from the signed archive on flash.
         rm -f /usr/bin/v2raya /usr/bin/v2raya_core || return 1
+        if [ -f /overlay/upper/usr/lib/v2rayblisc/programs.squashfs ]; then
+            rm -f /usr/lib/v2rayblisc/programs.squashfs || return 1
+        fi
         sync
         # Compression can make the actual saving smaller. Never gate recovery on it.
         [ "$mode" = restore ] || [ "$(free_kb "$state")" -gt "$(cat "$txn/reclaim")" ] || fail space
@@ -177,7 +183,8 @@ check_flash() {
 
     # Only writable overlay files can free space. Decide again after staging
     # the archive and stopping the service, before making the snapshot.
-    reusable=$(du -k /overlay/upper/usr/bin/v2raya /overlay/upper/usr/bin/v2raya_core 2>/dev/null |
+    reusable=$(du -k /overlay/upper/usr/bin/v2raya /overlay/upper/usr/bin/v2raya_core \
+        /overlay/upper/usr/lib/v2rayblisc/programs.squashfs 2>/dev/null |
         awk '{s+=$1} END {print s+0}')
     [ "$((available+reusable))" -gt "$((required+installed))" ] || fail space
     echo "$((installed+4096))" > "$txn/reclaim"
@@ -350,12 +357,24 @@ probe_proxy() {
     return 1
 }
 
+app_pids() {
+    local service core=
+    service=$(pidof v2raya) || return 1
+    if [ -e "$txn/core" ]; then
+        core=$(pidof v2raya_core) || return 1
+    else
+        ! pidof v2raya_core >/dev/null || return 1
+    fi
+    echo "$service:$core"
+}
+
 healthy() {
-    local address pid current_pid stable=0 i
+    local address previous= current stable=0 i checks=30
+    # Give the known-good release longer to rebuild routing tables on a slow router.
+    [ "$2" != restored ] || checks=90
     address=$(uci -q get v2raya.config.address || echo 0.0.0.0:2017)
     case "$address" in 0.0.0.0:*|:*) address=127.0.0.1:${address##*:} ;; esac
-    pid=
-    for i in $(seq 1 30); do
+    for i in $(seq 1 "$checks"); do
         if wget -T 3 -qO "$run/version" "http://$address/api/version" &&
             [ "$(jsonfilter -i "$run/version" -e '@.code')" = SUCCESS ] &&
             [ "$(jsonfilter -i "$run/version" -e '@.data.coreVersionValid')" = true ] &&
@@ -365,19 +384,23 @@ healthy() {
             { [ ! -e "$txn/guarded" ] || persistent_guard; } && \
             { [ ! -e "$txn/guarded" ] || [ ! -e "$txn/core" ] || nft list chain inet v2raya tp_pre | grep -q 'tproxy '; } && \
             { [ ! -e "$txn/transparent" ] || nft list table inet v2raya >/dev/null 2>&1; } &&
-            { [ ! -e "$txn/core" ] || pidof v2raya_core >/dev/null; } &&
-            { [ -e "$txn/core" ] || ! pidof v2raya_core >/dev/null; }; then
-            current_pid=$(pidof v2raya) || return 1
-            [ "$pid" = "$current_pid" ] || stable=0
-            pid=$current_pid
+            current=$(app_pids); then
+            [ "$previous" = "$current" ] || stable=0
+            previous=$current
             stable=$((stable+1))
-            [ "$stable" -lt 3 ] || return 0
+            [ "$stable" -lt 3 ] || break
         else
             stable=0
         fi
         sleep 1
     done
-    return 1
+    [ "$stable" -eq 3 ] || return 1
+    if [ -e "$txn/probe" ] && ! probe_proxy; then
+        sleep 2
+        probe_proxy || return 1
+    fi
+    # Either process might have restarted during the connectivity check.
+    [ "$(app_pids)" = "$current" ]
 }
 
 start_app() {
@@ -387,12 +410,7 @@ start_app() {
     touch "$run/start"
     /etc/init.d/v2raya restart || return 1
     status health
-    healthy "$1" || return 1
-    # Prove that a previously working proxy also recovered after rollback.
-    if [ -e "$txn/probe" ] && ! probe_proxy; then
-        sleep 2
-        probe_proxy || return 1
-    fi
+    healthy "$1" "$2" || return 1
 }
 
 finish() {
@@ -427,7 +445,7 @@ rollback() {
             mv "$txn/data" /etc/v2raya || return 1
         fi
     fi
-    start_app "$(cat "$txn/current")" || return 1
+    start_app "$(cat "$txn/current")" restored || return 1
     finish restored
 }
 
@@ -523,7 +541,7 @@ EOF
     sync
     apply_pair "$next" install
     rm -rf "$next"
-    start_app "$(cat "$txn/target")"
+    start_app "$(cat "$txn/target")" success
     finish success
 }
 
