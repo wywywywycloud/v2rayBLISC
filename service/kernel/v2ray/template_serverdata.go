@@ -81,14 +81,6 @@ func NewServerData(serverInfos []serverInfo) (serverData *ServerData) {
 	}
 }
 
-func (sd *ServerData) ServerObj2ServerInfos() map[serverObj.ServerObj][]*serverInfo {
-	m := make(map[serverObj.ServerObj][]*serverInfo)
-	for link, sObj := range sd.Link2ServerObj {
-		m[sObj] = sd.Link2ServerInfos[link]
-	}
-	return m
-}
-
 func (sd *ServerData) Ps2OutboundNames() map[string][]string {
 	ps2OutboundNames := make(map[string][]string)
 	for outboundName, objs := range sd.OutboundName2ServerObjs {

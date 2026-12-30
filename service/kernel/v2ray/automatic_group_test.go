@@ -46,3 +46,32 @@ func checkBlockedGroup(t *testing.T, automatic bool, selected string) {
 		}
 	}
 }
+
+func TestAutomaticPinUsesOriginalLink(t *testing.T) {
+	previous := configure.GetOutboundSetting("proxy")
+	t.Cleanup(func() { _ = configure.SetOutboundSetting("proxy", previous) })
+	node := &serverObj.SOCKS{Server: "127.0.0.1", Port: 1080, Protocol: "socks5", Name: "shared"}
+	setting := configure.DefaultOutboundSetting()
+	setting.AutoAdd = true
+	setting.Selected = node.ExportToURL()
+	if err := configure.SetOutboundSetting("proxy", setting); err != nil {
+		t.Fatal(err)
+	}
+	data := NewServerData([]serverInfo{{Info: node, OutboundName: "proxy"}})
+	// NewServerData deduplicates display names after indexing the original links.
+	node.SetName("shared(2)")
+	tmpl := NewEmptyTemplate(configure.GetSettingNotNil())
+	defer tmpl.Close()
+	if _, _, err := tmpl.resolveOutbounds(data); err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range tmpl.Outbounds {
+		if out.Tag == "proxy" {
+			if out.Optional {
+				t.Fatal("renaming a pinned node made it optional")
+			}
+			return
+		}
+	}
+	t.Fatal("missing proxy")
+}
