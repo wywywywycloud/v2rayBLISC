@@ -63,6 +63,14 @@ func (c Setter) Run(stopAtError bool) error {
 	return c.run(stopAtError, rewriteIptablesCommands)
 }
 
+// RunCleanup runs the idempotent teardown script in one shell. Spawning a
+// shell for every legacy rule delays startup even on nft-only routers.
+func RunCleanup(script string) error {
+	mutex.Lock()
+	defer mutex.Unlock()
+	return executeCommandWithInput("sh", []string{"-e"}, rewriteIptablesCommands(script))
+}
+
 func rewriteIptablesCommands(commands string) string {
 	if common.IsDocker() {
 		return rewriteIptablesBinaries(commands, "legacy")

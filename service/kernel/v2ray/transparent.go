@@ -124,7 +124,7 @@ ip6tables -w 2 -t mangle -X DNS_MARK 2>/dev/null || true
 	ip6tables -w 2 -t nat -D OUTPUT -p udp --dport 53 -j DNS_REDIRECT 2>/dev/null || true
 	ip6tables -w 2 -t nat -D OUTPUT -p tcp --dport 53 -j DNS_REDIRECT 2>/dev/null || true
 	ip6tables -w 2 -t nat -X DNS_REDIRECT 2>/dev/null || true
-	# 清理 IPv6 直接 REDIRECT 规则` + dnsRedirectDeleteCommands() + `
+` + dnsRedirectDeleteCommands() + `
 	# 清理 IPv6 mark 0x80 豁免规则
 	ip6tables -w 2 -t nat -D OUTPUT -m mark --mark 0x80/0x80 -j RETURN 2>/dev/null || true
 	ip6tables -w 2 -t nat -D PREROUTING -m mark --mark 0x80/0x80 -j RETURN 2>/dev/null || true
@@ -156,7 +156,7 @@ ip rule del fwmark 0x40/0xc0 table 100 2>/dev/null || true
 ip route del local 0.0.0.0/0 dev lo table 100 2>/dev/null || true
 nft delete table inet v2raya 2>/dev/null || true
 `
-	return iptables.Setter{Cmds: commands}.Run(true)
+	return iptables.RunCleanup(commands)
 }
 
 // dnsRedirectPorts remembers every port the DNS REDIRECT rules were installed
@@ -216,7 +216,7 @@ iptables -w 2 -t nat -D PREROUTING -m mark --mark 0x80/0x80 -j RETURN 2>/dev/nul
 ip6tables -w 2 -t nat -D OUTPUT -m mark --mark 0x80/0x80 -j RETURN 2>/dev/null || true
 ip6tables -w 2 -t nat -D PREROUTING -m mark --mark 0x80/0x80 -j RETURN 2>/dev/null || true
 `
-	iptables.Setter{Cmds: commands}.Run(false)
+	_ = iptables.RunCleanup(commands)
 }
 
 func deleteTransparentProxyRulesKeepSystemProxy() {
