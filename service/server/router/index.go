@@ -232,7 +232,27 @@ func nocache(c *gin.Context) {
 	c.Header("Expires", "0")
 }
 
-func Run() error {
+func Listen() (net.Listener, error) {
+	app := conf.GetEnvironmentConfig()
+	if app.Socket != "" {
+		_ = os.Remove(app.Socket)
+		l, err := net.Listen("unix", app.Socket)
+		if err != nil {
+			return nil, fmt.Errorf("router: failed to listen on unix socket %v: %w", app.Socket, err)
+		}
+		if err = os.Chmod(app.Socket, 0777); err != nil {
+			log.Warn("failed to chmod unix socket %v: %v", app.Socket, err)
+		}
+		return l, nil
+	}
+	l, err := net.Listen("tcp", app.Address)
+	if err != nil {
+		return nil, fmt.Errorf("router: failed to listen on %v: %w", app.Address, err)
+	}
+	return l, nil
+}
+
+func Run(l net.Listener) error {
 	engine := gin.New()
 	//ginpprof.Wrap(engine)
 	engine.Use(gin.Recovery())
@@ -325,25 +345,6 @@ func Run() error {
 
 	ServeGUI(root)
 
-	var l net.Listener
-	var err error
-	if app.Socket != "" {
-		_ = os.Remove(app.Socket)
-		l, err = net.Listen("unix", app.Socket)
-		if err != nil {
-			return fmt.Errorf("router: failed to listen on unix socket %v: %w", app.Socket, err)
-		}
-		if err = os.Chmod(app.Socket, 0777); err != nil {
-			log.Warn("failed to chmod unix socket %v: %v", app.Socket, err)
-		}
-	} else {
-		addr := app.Address
-		l, err = net.Listen("tcp", addr)
-		if err != nil {
-			return fmt.Errorf("router: failed to listen on %v: %w", addr, err)
-		}
-	}
-
 	srv := newHTTPServer(engine)
 	httpServerMu.Lock()
 	httpServer = srv
@@ -354,7 +355,7 @@ func Run() error {
 		httpServerMu.Unlock()
 	}()
 
-	err = srv.Serve(l)
+	err := srv.Serve(l)
 	if err == http.ErrServerClosed {
 		return nil
 	}

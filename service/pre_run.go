@@ -104,6 +104,14 @@ func run() error {
 	// system before anything else, whether or not the core is started.
 	v2ray.CleanupTunResidual()
 
+	// Reserve the API port before restoring the core. On slow routers the
+	// updater can then wait for readiness instead of getting connection
+	// refusals while routing starts. Do not serve requests until it returns.
+	listener, err := router.Listen()
+	if err != nil {
+		cleanup()
+		return fmt.Errorf("run: %w", err)
+	}
 	if shouldStart {
 		//configure the ip forward
 		setting := service.GetSetting()
@@ -126,7 +134,7 @@ func run() error {
 	errch := make(chan error)
 	// start server
 	go func() {
-		errch <- router.Run()
+		errch <- router.Run(listener)
 	}()
 	// listen for signals to handle transparent proxy shutdown
 	go func() {
