@@ -6,14 +6,14 @@ Depends: luci-base
 License: Apache-2.0
 Source: https://github.com/wywywywycloud/v2rayBLISC
 Installed-Size: 30720
-Filename: luci-app-v2rayblisc_2027.01.01.1-r2_all.ipk
+Filename: luci-app-v2rayblisc_2027.01.01.1-r3_all.ipk
 Size: 7319
-SHA256sum: fc4580a8f8c6e04dcff656aa98a2e24786cb8c8bbb0538e7b18491232ed045ec
+SHA256sum: b257e126d3bd217bb9d4735355bf23e889fe88a2f606aa932c1f4a27a4d62fed
 Description: LuCI settings, status and log for v2rayBLISC
-Version: 2027.01.01.1-r2
+Version: 2027.01.01.1-r3
 
 Package: v2rayblisc
-Version: 2027.01.01.1-r2
+Version: 2027.01.01.1-r3
 Architecture: aarch64_cortex-a76
 Maintainer: wywywywycloud <100153948+wywywywycloud@users.noreply.github.com>
 Section: net
@@ -22,8 +22,8 @@ Conflicts: v2raya
 License: AGPL-3.0-only AND MPL-2.0
 Source: https://github.com/wywywywycloud/v2rayBLISC
 Installed-Size: 17715200
-Filename: v2rayblisc_2027.01.01.1-r2_aarch64_cortex-a76.ipk
-Size: 17661909
-SHA256sum: e8d3a57aa35f23b32e5abc8b1778d4acefd8e2b5d36a2307a9144ddcb2ef47a5
+Filename: v2rayblisc_2027.01.01.1-r3_aarch64_cortex-a76.ipk
+Size: 17660994
+SHA256sum: af553846ef8610c0913638d7967d0e2d1c54b49d94107843d0c1b5385c0ad421
 Description: v2rayA service, web interface and matching Xray-based core
 
