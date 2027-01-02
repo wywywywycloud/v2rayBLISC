@@ -53,3 +53,24 @@ func TestVmessTLSAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestVlessXHTTPStreamUpPreservesPin(t *testing.T) {
+	const host = "entry.example"
+	pin := strings.Repeat("12", 32)
+	node, err := ParseVlessURL("vless://uuid@192.0.2.1:443?encryption=none&type=xhttp&mode=stream-up&path=%2Fstream&host=" + host +
+		"&security=tls&sni=" + host + "&alpn=h2&fp=chrome&pcs=" + pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := node.Configuration(PriorInfo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := cfg.CoreOutbound.StreamSettings
+	if tls := stream.TLSSettings; tls == nil || tls.ServerName != host || tls.PinnedPeerCertSha256 != pin {
+		t.Fatalf("unexpected TLS settings: %+v", tls)
+	}
+	if x := stream.XHTTPSettings; x == nil || x.Mode != "stream-up" || x.Host != host || x.Path != "/stream" {
+		t.Fatalf("unexpected XHTTP settings: %+v", x)
+	}
+}
